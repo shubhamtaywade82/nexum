@@ -1,5 +1,12 @@
 name: Release & Publish
 
+# Three jobs, so the OIDC token is never in a job that runs repository code:
+#   verify          - no id-token. Installs, runs the release gate with its services, builds,
+#                     packs the tarball, and checksums it.
+#   publish         - id-token only. Downloads that tarball, checks the checksum, and publishes
+#                     the exact file with --ignore-scripts. It checks out nothing and installs nothing.
+#   github-release  - contents write only. Creates the GitHub release for a tag, after publish.
+
 on:
   push:
     tags:
@@ -14,17 +21,21 @@ on:
         type: boolean
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Publish to NPM & GitHub Release
+  verify:
+    name: Verify & package (no publish credentials)
     runs-on: ubuntu-latest
+    # No id-token here: this job runs the repository's install, tests, and build.
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.dist.outputs.tag }}
     services:
       postgres:
         image: postgres:16-alpine
@@ -54,12 +65,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
+      # No registry-url: setup-node's .npmrc placeholder would shadow the OIDC credential.
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          registry-url: "https://registry.npmjs.org"
           cache: "npm"
 
       - name: Install system dependencies
@@ -110,26 +123,100 @@ jobs:
             echo "tag=latest" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish to NPM Registry
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true)
-        # Hybrid auth: NPM_TOKEN secret if present, otherwise npm OIDC
-        # trusted publishing (id-token: write + --provenance verifies this
-        # workflow's identity directly with the registry). The OIDC path is
-        # the target state — once the trusted-publisher mapping (this repo ↔
-        # @nemesis-oss/nexum) is configured on npmjs.com and the NPM_TOKEN
-        # secret is deleted, this branch is dead code and can be simplified
-        # to a plain `npm publish --provenance`. See RELEASE-READINESS.md §5.
+      - name: Pin npm for consistent packing
+        run: npm install -g npm@^11.21.0
+
+      - name: Build package
+        # --ignore-scripts skips the prepack that normally builds, so build explicitly.
+        run: npm run build
+
+      - name: Pack the exact tarball and checksum it
         run: |
-          if [ -n "${{ secrets.NPM_TOKEN }}" ]; then
+          set -euo pipefail
+          rm -rf release-artifacts
+          mkdir release-artifacts
+          npm pack --pack-destination release-artifacts --ignore-scripts
+          cd release-artifacts
+          shopt -s nullglob
+          tarballs=(*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one tarball, found ${#tarballs[@]}. Refusing to publish."
+            exit 1
+          fi
+          sha256sum "${tarballs[0]}" > SHA256SUMS
+
+      - name: Upload verified tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexum-release-package
+          path: release-artifacts/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish to npm
+    needs: verify
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # OIDC token for npm trusted publishing (also drives provenance).
+      id-token: write
+    steps:
+      # No checkout and no install in this job: it handles only the verified tarball.
+      - name: Download verified tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: nexum-release-package
+          path: release-artifacts
+
+      - name: Verify tarball checksum
+        working-directory: release-artifacts
+        run: sha256sum --check SHA256SUMS
+
+      # No registry-url, for the same reason as in verify.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pin npm for trusted publishing
+        run: npm install -g npm@^11.21.0
+
+      - name: Publish the verified tarball to npm
+        working-directory: release-artifacts
+        env:
+          DIST_TAG: ${{ needs.verify.outputs.tag }}
+          # Passed through env, never interpolated into the script.
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=(*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one tarball, found ${#tarballs[@]}. Refusing to publish."
+            exit 1
+          fi
+          if [ -n "$NPM_TOKEN" ]; then
+            # Token fallback: the .npmrc exists only for this job and is removed afterwards.
             echo "Publishing via NPM_TOKEN secret..."
-            NODE_AUTH_TOKEN="${{ secrets.NPM_TOKEN }}" npm publish --provenance --access public --tag "${{ steps.dist.outputs.tag }}"
+            umask 077
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$HOME/.npmrc"
+            trap 'rm -f "$HOME/.npmrc"' EXIT
           else
             echo "Publishing via npm OIDC trusted publishing (provenance enabled)..."
-            npm publish --provenance --access public --tag "${{ steps.dist.outputs.tag }}"
           fi
+          npm publish "./${tarballs[0]}" --provenance --access public --tag "$DIST_TAG" --ignore-scripts
 
+  github-release:
+    name: Create GitHub Release
+    needs: publish
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: Create GitHub Release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
