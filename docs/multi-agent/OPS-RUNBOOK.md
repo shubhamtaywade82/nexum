@@ -16,8 +16,9 @@ Nexum-managed workspace.
 
 ## 2. Daily operation
 
-- Start: `nexum mission start "<goal>"` (or `--kit-fix FIX-101` to bind the
-  Kit workflow). The complexity gate decides trio vs single-agent.
+- Start: `nexum mission start "<goal>"` (or `--kit fix:BUG-101` to bind the
+  Kit workflow — the form is `--kit fix:<BUG-ID>` or `--kit feature:<FEATURE-ID>`).
+  The complexity gate decides trio vs single-agent.
 - Watch: `nexum mission status <id>` — state, phase (mapped to the existing
   mission phase labels), budget consumption, blockers.
 - Live view: the TUI mission view (phases, decisions, delegations,
@@ -111,3 +112,86 @@ matching request event — a resolution path that bypassed the human (INV-5).
 A **false success** is a `mission.completed` without any passing
 verification verdict — the north-star safety metric (P7 gates hard-refuse
 this; a finding here means a gate was bypassed: security incident).
+
+## 9. Kit workspace setup (validated)
+
+Prerequisite for Kit-bound missions (the pilot backlog is majority
+Kit-bound). The adapter resolves the Kit CLI in this order and never
+silently skips a missing Kit (`sdlc-tools.ts`):
+
+1. `AGENTIC_SDLC_KIT_PATH` or `NEXUM_SDLC_KIT_PATH` — must point at the CLI
+   entrypoint `.../packages/cli/dist/index.js`
+2. `~/projects/ai-agents/agentic-sdlc-kit/packages/cli/dist/index.js`
+3. cwd sibling `../../ai-agents/agentic-sdlc-kit/...`
+
+`NEXUM_SDLC_KIT_DISABLED=true` (or `NEXUM_SDLC_KIT_PATH=disabled`) disables;
+bound runs then abort ungated — they never proceed without the Kit (SPEC §10.5).
+
+### 9.1 Install and build (once)
+
+```bash
+git clone https://github.com/shubhamtaywade82/agentic-sdlc-kit.git \
+  ~/projects/ai-agents/agentic-sdlc-kit
+cd ~/projects/ai-agents/agentic-sdlc-kit
+mv pnpm-lock.yaml pnpm-lock.yaml.broken   # kit issue #87: lockfile on main is broken
+pnpm install                              # regenerates the lockfile
+pnpm build                                # all workspace projects
+```
+
+Validated on Node 24 / pnpm 9.15.9. Until kit issue #87 lands, keep the
+lockfile workaround; `--frozen-lockfile` installs fail without it. The CLI
+prints version 0.9.1 while `packages/cli/package.json` says 0.10.1 (kit
+issue #88, cosmetic — does not block the workflow).
+
+### 9.2 Smoke checks (all must pass)
+
+`KIT` below is the resolved CLI entrypoint; run from the Nexum workspace.
+
+| Check            | Command                                                                                        | Expected                                                |
+| ---------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| CLI runs         | `node $KIT --version`                                                                          | `0.9.1`                                                 |
+| Toolchain        | `node $KIT doctor`                                                                             | `Status: healthy`                                       |
+| Journal chain    | `node $KIT journal <RUN-ID> --verify`                                                          | `Journal verified for <RUN-ID>: N event(s)`             |
+| Next action      | `node $KIT next --json`                                                                        | envelope: `status`, `taskId`, `phase`, `nextInvocation` |
+| Adapter resolves | `npx tsx -e "import('./src/tools/sdlc-tools.js').then(m=>console.log(m.resolveKitCliPath()))"` | the resolved path, not `null`                           |
+
+Note: `journal --verify` takes the feature-run ID (e.g. `BUG-002`), not a
+`--host` flag.
+
+### 9.3 Seeding a Kit-bound mission
+
+1. Spec at `docs/specifications/features/<ID>/SPEC.md`, header
+   `# <ID>: Title`, sections Overview, Problem, Scope (In scope / Out of
+   scope lists), Actors, Functional Requirements, Non-Functional
+   Requirements, Acceptance Criteria, Edge Cases, Dependencies, Risks,
+   Open Questions. ID matches `[A-Z]+-[0-9]{3,}`. Validate with
+   `kit validate-spec <path>` — the check is fail-closed on schema.
+2. Plan at `docs/plans/<ID>/PLAN.md` with an embedded `json` code block:
+   `featureId`, `tasks[]` (`id` `TASK-NNN`, description, acceptanceCriteria,
+   `verification.command[]` + `expectedStatus`, dependencies, likelyFiles,
+   estimatedScope `xs|s|m|l|xl`, risk `low|medium|high`), `edges[]`
+   (from/to/reason), `verticalSlices[]`. Validate with
+   `kit validate-plan <path>`.
+3. Register the run: `kit fix <ID> start` — prints `TDD run started for <ID>`
+   and writes the hash-chained journal (GENESIS entry) at
+   `.ai-kit/journal/feature-runs/<ID>.jsonl`.
+4. Bind the mission (run from the workspace root):
+
+```bash
+nexum mission start "<goal>" \
+  --criteria "<deterministic criteria, comma-separated>" \
+  --class bug-investigation \
+  --kit fix:<ID>
+```
+
+No `Kit CLI unavailable` warning means the adapter mounted and resolved
+the Kit; the warning means the bound run will abort ungated when driven.
+The mission then drives the kit workflow (`kit next` → red → green →
+refactor → verify) through the allowlisted command surface.
+
+### 9.4 Workspace trust
+
+An untrusted workspace prints the trust warning at every CLI start and runs
+without its skill settings. Review with `nexum trust status`; allow the
+settings you have read with `nexum trust`. Mission driving with skills
+requires the trust grant.
