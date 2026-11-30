@@ -133,15 +133,23 @@ bound runs then abort ungated — they never proceed without the Kit (SPEC §10.
 git clone https://github.com/shubhamtaywade82/agentic-sdlc-kit.git \
   ~/projects/ai-agents/agentic-sdlc-kit
 cd ~/projects/ai-agents/agentic-sdlc-kit
-mv pnpm-lock.yaml pnpm-lock.yaml.broken   # kit issue #87: lockfile on main is broken
-pnpm install                              # regenerates the lockfile
+npm install -g pnpm@12.21.0               # the version packageManager pins
+pnpm install                              # lockfile is fine as committed
 pnpm build                                # all workspace projects
 ```
 
-Validated on Node 24 / pnpm 9.15.9. Until kit issue #87 lands, keep the
-lockfile workaround; `--frozen-lockfile` installs fail without it. The CLI
-prints version 0.9.1 while `packages/cli/package.json` says 0.10.1 (kit
-issue #88, cosmetic — does not block the workflow).
+Use the pnpm the repo pins (`packageManager: pnpm@12.21.0`); any pnpm ≥ 10
+self-delegates to it automatically. **pnpm 9 cannot parse pnpm 12's
+two-document lockfile format** and dies with `ERR_PNPM_BROKEN_LOCKFILE` —
+that error means the wrong pnpm version is on PATH, not a broken lockfile
+(kit issue #87 was originally filed as a lockfile defect from a pnpm-9
+shell and closed as a misdiagnosis; the earlier "regenerate the lockfile"
+instruction in this section was wrong and is retracted — regenerating with
+pnpm 9 downgrades the lockfile format and must never be done).
+
+Kit issue #88 (the CLI printed a stale hard-coded `0.9.1`) is fixed by kit
+PR #91: `--version` and `doctor` now report whatever `packages/cli/package.json`
+carries, so the smoke table below tracks the manifest, not a literal.
 
 ### 9.2 Smoke checks (all must pass)
 
@@ -149,7 +157,7 @@ issue #88, cosmetic — does not block the workflow).
 
 | Check            | Command                                                                                        | Expected                                                |
 | ---------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| CLI runs         | `node $KIT --version`                                                                          | `0.9.1`                                                 |
+| CLI runs         | `node $KIT --version`                                                                          | the `packages/cli/package.json` version (e.g. `0.10.2`) |
 | Toolchain        | `node $KIT doctor`                                                                             | `Status: healthy`                                       |
 | Journal chain    | `node $KIT journal <RUN-ID> --verify`                                                          | `Journal verified for <RUN-ID>: N event(s)`             |
 | Next action      | `node $KIT next --json`                                                                        | envelope: `status`, `taskId`, `phase`, `nextInvocation` |
