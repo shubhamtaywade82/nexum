@@ -43,7 +43,7 @@ Out of scope:
 
 ## Edge Cases
 
-- Observed ids are UUID-suffixed (ms_<uuid>) — the collision may already be impossible; then pin it as not-a-defect with the test as evidence
+- Observed ids are UUID-suffixed (the ms_ prefix plus a UUID) — the collision may already be impossible; then pin it as not-a-defect with the test as evidence
 - Same-goal starts at different times (trivially distinct)
 
 ## Dependencies
