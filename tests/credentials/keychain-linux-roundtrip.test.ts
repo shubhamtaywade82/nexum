@@ -43,8 +43,11 @@ const SERVICE = "nexum-test-roundtrip";
     // Fail fast with a clear message if the host can't actually run the test.
     // The nightly job installs the deps; a developer running locally without
     // them gets an actionable error instead of a confusing failure.
-    const probe = spawnSync("secret-tool", ["--version"], { encoding: "utf8" });
-    if (probe.error || probe.status !== 0) {
+    // secret-tool has no --version: any argument other than store, lookup, clear, search or
+    // lock prints usage and exits 2 (libsecret tool/secret-tool.c). A non-zero status therefore
+    // says nothing about availability; only a spawn error (ENOENT) means it is not installed.
+    const probe = spawnSync("secret-tool", [], { encoding: "utf8" });
+    if (probe.error) {
       throw new Error(
         "secret-tool not available. Install libsecret-tools and ensure a D-Bus session bus + Secret Service implementation are running. See the file header.",
       );

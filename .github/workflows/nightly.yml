@@ -175,11 +175,15 @@ jobs:
         # dbus-run-session gives the test a private session bus; inside it,
         # gnome-keyring unlocks the default keyring with an empty password,
         # which the Secret Service requires before it accepts writes.
-        run: >
-          dbus-run-session --
-          env NEXUM_KEYCHAIN_LIVE_TESTS=1 NEXUM_TEST_NO_GLOBAL=true SKIP_NETWORK_TESTS=true
-          node --experimental-vm-modules node_modules/jest/bin/jest.js
-          tests/credentials/keychain-linux-roundtrip.test.ts --runInBand
+        run: |
+          dbus-run-session -- sh -ec '
+            # Start the Secret Service on this session bus and unlock the login keyring
+            # with an empty password, so secret-tool can write without an interactive prompt.
+            printf "" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            env NEXUM_KEYCHAIN_LIVE_TESTS=1 NEXUM_TEST_NO_GLOBAL=true SKIP_NETWORK_TESTS=true \
+              node --experimental-vm-modules node_modules/jest/bin/jest.js \
+              tests/credentials/keychain-linux-roundtrip.test.ts --runInBand
+          '
         env:
           CI: true
 
