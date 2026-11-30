@@ -175,13 +175,14 @@ jobs:
         # dbus-run-session gives the test a private session bus; inside it,
         # gnome-keyring creates and unlocks a throwaway login keyring, which
         # the Secret Service requires before it accepts writes.
+        # Inside the session, gnome-keyring-daemon starts the Secret Service and creates/unlocks
+        # the login keyring, so secret-tool can write without an interactive prompt. The password
+        # must not be empty: a blank one makes gnome-keyring ask, through a GUI prompter, to
+        # confirm unencrypted storage, which fails on a headless runner. The keyring lives only in
+        # this private session bus, so the password protects nothing. Keep comments out of the
+        # single-quoted script below: an apostrophe there ends the quote.
         run: |
           dbus-run-session -- sh -ec '
-            # Start the Secret Service on this session bus and create/unlock the login keyring,
-            # so secret-tool can write without an interactive prompt. The password must not be
-            # empty: a blank password makes gnome-keyring ask, through a GUI prompter, to confirm
-            # unencrypted storage, which fails on a headless runner. This throwaway keyring lives
-            # only inside this job's private session bus, so the password protects nothing.
             printf "nexum-ci-keyring" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
             env NEXUM_KEYCHAIN_LIVE_TESTS=1 NEXUM_TEST_NO_GLOBAL=true SKIP_NETWORK_TESTS=true \
               node --experimental-vm-modules node_modules/jest/bin/jest.js \
