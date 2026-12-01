@@ -71,6 +71,20 @@ const tick = async () => {
   await new Promise((resolve) => setTimeout(resolve, 60));
 };
 
+/**
+ * Polls the rendered frame until it contains `text`, up to ~2s. For work the app finishes on a real
+ * timer and then renders through a throttle: a fixed sleep races the host's scheduling, so under load
+ * the frame is read too early. Returns the last frame seen; the caller's assertion reports any mismatch.
+ */
+const waitForFrame = async (lastFrame: () => string | undefined, text: string, attempts = 100): Promise<string> => {
+  let frame = stripAnsi(lastFrame() ?? "");
+  for (let i = 0; i < attempts && !frame.includes(text); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    frame = stripAnsi(lastFrame() ?? "");
+  }
+  return frame;
+};
+
 describe("App shell", () => {
   beforeEach(() => {
     mockTime = NOW;
@@ -424,10 +438,12 @@ describe("App shell", () => {
       stdin.write(line);
       stdin.write("\r");
     }
-    mockTime += 100; // let the burst-idle debounce fire
-    await new Promise((resolve) => setTimeout(resolve, 100)); // let the burst-idle debounce fire
+    // Advance mock time so the final Enter reads as a deliberate keypress, not part of this burst.
+    mockTime += 100;
+    // The burst collapses on a real 60ms idle timer, then renders are throttled. Wait for the collapsed
+    // label rather than sleeping a fixed time, which races both under CPU load.
+    const frame = await waitForFrame(lastFrame, "[Pasted text #1 +5 lines]");
     expect(agent.calls).toEqual([]); // nothing submitted prematurely
-    const frame = stripAnsi(lastFrame() ?? "");
     // each line's trailing \r appends its own newline, including the last
     // one, so 4 pasted lines produce a 5th trailing empty segment
     expect(frame).toContain("[Pasted text #1 +5 lines]");
