@@ -1,8 +1,8 @@
 name: Nightly Integration
 
 # PRODUCTION_AUDIT #24: the main CI lane runs with SKIP_NETWORK_TESTS=true on
-# every job, so the real-network suites (Binance WebSocket, real-Chromium
-# browser, Docker sandbox daemon) are only ever compile- or mock-tested in CI.
+# every job, so the real-network suites (real-Chromium browser, Docker sandbox
+# daemon, public HTTP endpoints) are only ever compile- or mock-tested in CI.
 # This nightly lane runs them for real on a schedule, plus the packed-artifact
 # smoke, so integration drift is caught within a day instead of at release
 # time. Failures page the same commit status as the main lane.
@@ -76,12 +76,17 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run real-network test suites
-        # SKIP_NETWORK_TESTS deliberately UNSET → the Binance WebSocket /
-        # paper-trading suites run against the real public endpoints.
+        # SKIP_NETWORK_TESTS deliberately UNSET so the non-Binance real-network suites run.
+        # Binance suites are excluded on purpose: GitHub-hosted runners are US-based and Binance
+        # answers them with HTTP 451 (Unavailable For Legal Reasons). Run those locally:
+        #   node --experimental-vm-modules node_modules/jest/bin/jest.js \
+        #     tests/tools/binance-tools tests/tools/backtest-tools tests/domains/trading/binance-stream \
+        #     tests/domains/trading/paper-trading
         run: >
           NEXUM_TEST_NO_GLOBAL=true
           node --experimental-vm-modules node_modules/jest/bin/jest.js
           tests/domains/trading tests/tools tests/browser tests/server tests/protocol
+          --testPathIgnorePatterns '(binance-stream|binance-tools|backtest-tools|paper-trading)\.test\.ts$'
           --runInBand
         env:
           CI: true
