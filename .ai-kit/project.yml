@@ -1,5 +1,6 @@
 schemaVersion: 1
 name: nexum
+kind: agent-runtime
 stack:
   - react-typescript
   - node-typescript
@@ -12,3 +13,5 @@ commands:
     - ["npm", "test"]
   build:
     - ["npm", "run", "build"]
+release:
+  channel: npm
