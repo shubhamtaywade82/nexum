@@ -166,6 +166,7 @@ export default defineConfig({
           { text: "Capability Attestation", link: "/guide/attestations" },
           { text: "Trust & Security CLI", link: "/guide/security-cli" },
           { text: "Custom Skills & Prompts", link: "/guide/skills" },
+          { text: "Telegram Bridge", link: "/guide/telegram" },
           { text: "Model Benchmark Harness", link: "/guide/benchmarks" },
           { text: "Validation playbook", link: "/guide/validation" },
         ],

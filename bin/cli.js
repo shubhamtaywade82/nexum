@@ -64,6 +64,7 @@ Usage:
   nexum rpc                     Start JSON-RPC agent server over stdio
   nexum serve                   Start the Nexum Local Host (HTTP + SSE)
   nexum session <list|show|attach>  Client commands against a running nexum serve
+  nexum telegram [--url <host>] Relay a running nexum serve to a Telegram chat
   nexum ci-healer <tick|plan|status> --config <path>
                                 Heal failing GitHub Actions runs (see src/domains/ci-healer)
   nexum doctor                  Run system, workspace, and model diagnostics
@@ -113,6 +114,7 @@ if (command === "trust") {
     "mission",
     "ci-healer",
     "cloud-check",
+    "telegram",
   ];
   const { ensureWorkspaceTrust } = await import("../dist/cli/trust.js");
   await ensureWorkspaceTrust({ interactive: !nonInteractive.includes(command) });
@@ -199,6 +201,13 @@ if (command === "session") {
   process.exit(0);
 }
 
+if (command === "telegram") {
+  const { main } = await import("../dist/cli/telegram.js");
+  await main(process.argv.slice(3));
+  // Returns when the poll loop stops (SIGINT/SIGTERM) or setup failed; exitCode says which.
+  process.exit();
+}
+
 if (command === "chat") {
   const { runChatCli } = await import("../dist/cli/chat.js");
   await runChatCli(process.argv.slice(3));
@@ -206,4 +215,4 @@ if (command === "chat") {
 }
 
 // rpc and serve keep running on their own handlers; only other commands reach the interactive UI.
-if (command !== "rpc" && command !== "serve") await import("../dist/ui/index.js");
+if (command !== "rpc" && command !== "serve" && command !== "telegram") await import("../dist/ui/index.js");
