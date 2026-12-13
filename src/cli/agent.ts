@@ -1169,8 +1169,9 @@ export class Agent {
             args = JSON.parse(rawArguments);
           } catch (err) {
             parseError = err instanceof Error ? err.message : String(err);
-            const parts = rawArguments.split(",").map((s) => s.trim().replace(/^['"]|['"]$/g, ""));
-            args = parts as unknown as Record<string, unknown>;
+            // Don't hand a bare array to tools that expect an object; surface
+            // only the parse error and let them fail cleanly with their own defaults.
+            args = {};
           }
         }
 
