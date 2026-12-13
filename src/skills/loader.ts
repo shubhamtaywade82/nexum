@@ -25,17 +25,39 @@ export interface DiscoverOptions {
   workspaceTrusted?: boolean;
 }
 
-function listSkillDirs(root: string): string[] {
-  const dir = join(workspaceStateDir(root), "skills");
+/**
+ * Skill roots under a base directory, highest priority first: Nexum's own
+ * `.nexum/skills`, then the cross-agent `.agents/skills` that the skills CLI and
+ * other agents install into, so one installed library serves every agent.
+ */
+function skillRoots(base: string): string[] {
+  return [join(workspaceStateDir(base), "skills"), join(base, ".agents", "skills")];
+}
+
+function listSkillDirs(dir: string): string[] {
   if (!existsSync(dir)) return [];
   try {
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => join(dir, e.name));
+    // statSync, not Dirent.isDirectory(): skill installers often symlink each skill in
+    return readdirSync(dir)
+      .map((name) => join(dir, name))
+      .filter((path) => {
+        try {
+          return statSync(path).isDirectory();
+        } catch {
+          return false;
+        }
+      });
   } catch {
     // unreadable skills directory — skip, not fatal
     return [];
   }
+}
+
+function loadScope(base: string, scope: SkillScope): SkillMeta[] {
+  return skillRoots(base)
+    .flatMap(listSkillDirs)
+    .map((dir) => loadSkillMeta(dir, scope))
+    .filter((s): s is SkillMeta => s != null);
 }
 
 function listResourceFiles(dir: string): string[] {
@@ -81,21 +103,14 @@ export function loadSkillMeta(skillDir: string, scope: SkillScope): SkillMeta | 
 }
 
 /**
- * Scans .nexum/skills/ (workspace) and ~/.nexum/skills/ (global) for skill
- * directories, parsing SKILL.md frontmatter only (cheap). Workspace skills
- * override global skills sharing an id.
+ * Scans the workspace and home skill roots (`.nexum/skills`, then
+ * `.agents/skills`) for skill directories, parsing SKILL.md frontmatter only
+ * (cheap). Within a scope the first root wins an id; workspace skills override
+ * global skills sharing an id.
  */
 export function discoverSkills(opts: DiscoverOptions): SkillMeta[] {
-  const home = opts.homeDir ?? homedir();
-  const global = listSkillDirs(home)
-    .map((dir) => loadSkillMeta(dir, "global"))
-    .filter((s): s is SkillMeta => s != null);
-  const workspace =
-    opts.workspaceTrusted === true
-      ? listSkillDirs(opts.workspaceRoot)
-          .map((dir) => loadSkillMeta(dir, "workspace"))
-          .filter((s): s is SkillMeta => s != null)
-      : [];
+  const global = loadScope(opts.homeDir ?? homedir(), "global");
+  const workspace = opts.workspaceTrusted === true ? loadScope(opts.workspaceRoot, "workspace") : [];
 
   const byId = new Map<string, SkillMeta>();
   // First-wins per id per scope; workspace always beats global.

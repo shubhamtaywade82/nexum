@@ -180,7 +180,8 @@ Detailed expertise the model can apply...
 ```
 
 Place in `.nexum/skills/my-skill/SKILL.md`. The SkillSystem discovers it
-automatically and injects it when relevant.
+automatically and injects it when relevant. Skills installed for other agents
+under `~/.agents/skills/` are picked up too (see `docs/guide/skills.md`).
 
 ## Troubleshooting
 
