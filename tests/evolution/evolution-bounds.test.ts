@@ -6,7 +6,6 @@ import { promisify } from "node:util";
 import { GitWorktreeMutationExecutor } from "../../src/evolution/mutation/mutation-executor.js";
 import { ImprovementTarget } from "../../src/evolution/targets/target-engine.js";
 import { MutationScope } from "../../src/evolution/mutation/mutation-scope.js";
-import { HarnessDiagnosis } from "../../src/evolution/types.js";
 
 const exec = promisify(execFile);
 
@@ -42,18 +41,6 @@ function target(): ImprovementTarget {
 
 function scope(): MutationScope {
   return { kind: "single_component", components: ["tools"], rationale: "r" };
-}
-
-function diagnosis(): HarnessDiagnosis {
-  return {
-    failureClass: "tool_selection",
-    component: "tools",
-    evidence: [],
-    confidence: 0.8,
-    rootCause: "r",
-    proposedFix: "f",
-    expectedImpact: { capability: 0.05, reliability: 0.1, cost: 0 },
-  };
 }
 
 describe("evolution bounds (T6.4)", () => {
