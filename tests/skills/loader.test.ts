@@ -1,10 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discoverSkills, loadSkillContent, loadSkillMeta } from "../../src/skills/loader.js";
 
-function writeSkill(root: string, id: string, frontmatter: string, body = "# Body\n\ncontent"): string {
-  const dir = join(root, ".nexum", "skills", id);
+function writeSkill(
+  root: string,
+  id: string,
+  frontmatter: string,
+  body = "# Body\n\ncontent",
+  stateDir = ".nexum",
+): string {
+  const dir = join(root, stateDir, "skills", id);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), `---\n${frontmatter}\n---\n\n${body}`);
   return dir;
@@ -138,5 +144,50 @@ describe("loadSkillContent", () => {
       rmSync(ws, { recursive: true, force: true });
       rmSync(home, { recursive: true, force: true });
     }
+  });
+});
+
+describe("discoverSkills cross-agent .agents/skills root", () => {
+  let workspaceRoot: string;
+  let homeDir: string;
+
+  beforeEach(() => {
+    workspaceRoot = mkdtempSync(join(tmpdir(), "nexum-ws-"));
+    homeDir = mkdtempSync(join(tmpdir(), "nexum-home-"));
+  });
+
+  afterEach(() => {
+    rmSync(workspaceRoot, { recursive: true, force: true });
+    rmSync(homeDir, { recursive: true, force: true });
+  });
+
+  it("discovers cross-agent skills installed under ~/.agents/skills", () => {
+    writeSkill(homeDir, "code-review-and-quality", "name: Code Review", undefined, ".agents");
+    const found = discoverSkills({ workspaceRoot, homeDir });
+    expect(found.map((s) => s.id)).toEqual(["code-review-and-quality"]);
+    expect(found[0].scope).toBe("global");
+  });
+
+  it("prefers a .nexum skill over an .agents skill with the same id in one scope", () => {
+    writeSkill(homeDir, "shared", "name: From Agents", undefined, ".agents");
+    writeSkill(homeDir, "shared", "name: From Nexum");
+    const found = discoverSkills({ workspaceRoot, homeDir });
+    expect(found).toHaveLength(1);
+    expect(found[0].name).toBe("From Nexum");
+  });
+
+  it("loads a skill whose directory is a symlink, as skill installers create", () => {
+    const real = writeSkill(workspaceRoot, "linked", "name: Linked");
+    const agentsSkills = join(homeDir, ".agents", "skills");
+    mkdirSync(agentsSkills, { recursive: true });
+    symlinkSync(real, join(agentsSkills, "linked"));
+    const found = discoverSkills({ workspaceRoot, homeDir });
+    expect(found.map((s) => s.id)).toEqual(["linked"]);
+  });
+
+  it("withholds a workspace .agents skill until the workspace is trusted", () => {
+    writeSkill(workspaceRoot, "repo-skill", "name: Repo Skill", undefined, ".agents");
+    expect(discoverSkills({ workspaceRoot, homeDir })).toEqual([]);
+    expect(discoverSkills({ workspaceRoot, homeDir, workspaceTrusted: true }).map((s) => s.id)).toEqual(["repo-skill"]);
   });
 });

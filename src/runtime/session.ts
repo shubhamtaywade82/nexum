@@ -29,15 +29,31 @@ export class SessionStore {
   private migrateLegacy(): void {
     const legacyPath = `${this.dir}.json`;
     if (!existsSync(legacyPath) || existsSync(this.indexPath)) return;
+    let messages: unknown;
     try {
-      const messages = JSON.parse(readFileSync(legacyPath, "utf8"));
-      if (Array.isArray(messages) && messages.length > 0) {
-        this.save(this.startNew(), messages as ChatMessage[]);
-      }
+      messages = JSON.parse(readFileSync(legacyPath, "utf8"));
     } catch {
-      // corrupt legacy file — nothing worth migrating
+      // corrupt legacy file — nothing worth migrating; remove it
+      try {
+        unlinkSync(legacyPath);
+      } catch {
+        /* ignore */
+      }
+      return;
     }
-    unlinkSync(legacyPath);
+    if (Array.isArray(messages) && messages.length > 0) {
+      try {
+        this.save(this.startNew(), messages as ChatMessage[]);
+      } catch {
+        // save failed (disk/permission) — keep the legacy file for a later retry
+        return;
+      }
+    }
+    try {
+      unlinkSync(legacyPath);
+    } catch {
+      /* ignore */
+    }
   }
 
   private readIndex(): SessionMeta[] {

@@ -111,6 +111,8 @@ export interface MutationVerification {
   actualDiffViolations: string[];
   /** Full audit list of what actually changed on disk at verification time. */
   actualChangedFiles: string[];
+  /** Evolution-bound violations (>8 files or >400 lines by default). */
+  boundsViolations: string[];
   commands: Array<{ command: string; exitCode: number; output: string }>;
 }
 
@@ -368,13 +370,33 @@ export class GitWorktreeMutationExecutor implements HarnessMutationExecutor {
       commands.push({ command: argv.join(" "), exitCode: res.exitCode, output });
       if (res.exitCode !== 0) commandsOk = false;
     }
-    const scopeRespected = scopeViolations.length === 0 && actualDiffViolations.length === 0;
+    // Evolution bounds (T6.4): a mutation that touches more than 8 files or
+    // 400 lines is too large to attribute causally — block it.
+    const boundsViolations: string[] = [];
+    if (actualChangedFiles.length > 8) {
+      boundsViolations.push(`changed files ${actualChangedFiles.length} exceeds the 8-file bound`);
+    }
+    const numstat = await this.git(workspace.worktreePath, ["diff", "--numstat", workspace.parentCommit]);
+    let totalLines = 0;
+    for (const line of numstat.split("\\n")) {
+      const [added, removed] = line.trim().split(/\\s+/);
+      const a = Number(added);
+      const r = Number(removed);
+      if (Number.isFinite(a)) totalLines += a;
+      if (Number.isFinite(r)) totalLines += r;
+    }
+    if (totalLines > 400) {
+      boundsViolations.push(`changed lines ${totalLines} exceeds the 400-line bound`);
+    }
+    const scopeRespected =
+      scopeViolations.length === 0 && actualDiffViolations.length === 0 && boundsViolations.length === 0;
     return {
       ok: scopeRespected && commandsOk,
       scopeRespected,
       scopeViolations,
       actualDiffViolations,
       actualChangedFiles,
+      boundsViolations,
       commands,
     };
   }

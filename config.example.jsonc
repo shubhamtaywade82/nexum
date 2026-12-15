@@ -95,6 +95,14 @@
   //     "args": ["-y", "@modelcontextprotocol/server-sqlite", "app.db"],
   //     "trust": "ask",
   //     "env": { "TOKEN": "credential:MY_TOKEN" }
+  //   },
+  //   // Ponytail's minimal-code ruleset as a read-only tool + prompt:
+  //   // https://github.com/DietrichGebert/ponytail/tree/main/ponytail-mcp
+  //   {
+  //     "name": "ponytail",
+  //     "command": "node",
+  //     "args": ["/path/to/ponytail/ponytail-mcp/index.js"],
+  //     "trust": "ask"
   //   }
   // ]
 }

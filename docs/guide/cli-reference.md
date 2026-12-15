@@ -15,11 +15,12 @@ authoritative list is `nexum --help`.
 
 ## Servers and clients
 
-| Command                              | What it does                                                                  |
-| ------------------------------------ | ----------------------------------------------------------------------------- |
-| `nexum rpc [--workspace <dir>]`      | JSON-RPC 2.0 agent server over stdio. Used by the CI healer and other hosts.  |
-| `nexum serve`                        | Local HTTP and SSE host. See [Server](/guide/server).                         |
-| `nexum session <list\|show\|attach>` | Client commands against a running `nexum serve`. See [Server](/guide/server). |
+| Command                              | What it does                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------------ |
+| `nexum rpc [--workspace <dir>]`      | JSON-RPC 2.0 agent server over stdio. Used by the CI healer and other hosts.         |
+| `nexum serve`                        | Local HTTP and SSE host. See [Server](/guide/server).                                |
+| `nexum session <list\|show\|attach>` | Client commands against a running `nexum serve`. See [Server](/guide/server).        |
+| `nexum telegram [--url <host>]`      | Relay a running `nexum serve` to one Telegram chat. See [Telegram](/guide/telegram). |
 
 ## CI healer
 
