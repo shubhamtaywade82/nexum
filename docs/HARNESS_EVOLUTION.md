@@ -4,6 +4,8 @@ Nexum implements a meta-evolutionary control loop inspired by the **HarnessDev**
 
 While traditional coding agents learn only _task-level_ lessons, Nexum can diagnose its own runtime execution failures, identify architectural weaknesses in its execution harness, formulate targeted mutation hypotheses, benchmark candidate changes against multi-objective Pareto dimensions, and autonomously prepare scientific GitHub Pull Requests with empirical evidence matrices.
 
+> **Versioning note:** the `v2.3.x`/`v2.4` labels below name internal evolution-series milestones, not package releases. Those features shipped inside the published `2.0.0` line.
+
 ---
 
 ## 1. The Harness Model: $H = \langle E, T, C, S, L, V \rangle$
