@@ -16,6 +16,10 @@
 
 - Anyone who used a pre-release build with `DEVAGENT_*` variables or a `.devagent/` directory must rename them to `NEXUM_*` and `.nexum/` by hand.
 
+### Documentation
+
+- Versioning note: the `v2.3.x`/`v2.4` labels in code comments, earlier entries below, and `docs/HARNESS_EVOLUTION.md` name internal evolution-series milestones, not package releases. Those features shipped inside the published `2.0.0` line; no `v2.3` package release exists.
+
 ## 2.0.0 (2026-11-22)
 
 ### Production Stable (`@nemesis-oss/nexum@2.0.0`)
