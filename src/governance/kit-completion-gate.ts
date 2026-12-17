@@ -54,3 +54,12 @@ export function evaluateCompletion(req: CompletionRequest, state: GateState): Co
 export function isBypassAttempt(req: CompletionRequest): boolean {
   return req.kitVerdict !== "approved";
 }
+
+/**
+ * The single chokepoint for completing a Kit-governed task from Nexum.
+ * Returns the decision; callers must abort on `allowed === false`.
+ * No other code path may mark a Kit-governed task complete.
+ */
+export function completeKitGovernedTask(req: CompletionRequest, state: GateState): CompletionDecision {
+  return evaluateCompletion(req, state);
+}
