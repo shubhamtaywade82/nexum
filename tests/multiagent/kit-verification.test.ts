@@ -1028,4 +1028,43 @@ describe("TK-04 — Kit-bound missions cannot complete around the Kit", () => {
       rmSync(missionsDir, { recursive: true, force: true });
     }
   });
+
+  for (const kitBound of [false, true]) {
+    it(`evidence from before the last delegation cannot complete the mission (${kitBound ? "Kit-bound" : "not Kit-bound"})`, async () => {
+      const missionsDir = mkdtempSync(join(tmpdir(), "nexum-tk04-"));
+      try {
+        const supervised = resolveMissionPolicy({
+          overrides: { budget: { maxChildren: 16 }, delegationPolicy: { maxTotalChildren: 16 } },
+        });
+        if (!supervised.ok || !supervised.policy) throw new Error("supervised policy refused");
+        const kit = stubKit();
+        const delegate = (id: string) =>
+          decision({
+            decisionId: id,
+            action: "delegate",
+            delegation: { goal: "work on TASK-001", requiredCapabilities: ["code-edit"] },
+            taskIds: ["TASK-001"],
+          });
+        // delegate, verify (passes), delegate again (unverified work), complete
+        const { roles } = scriptedRoles([
+          delegate("cd_d1"),
+          decision({ decisionId: "cd_v1", action: "verify", taskIds: ["TASK-001"] }),
+          delegate("cd_d2"),
+          decision({ decisionId: "cd_c1", action: "complete" }),
+        ]);
+        const coordinator = kitCoordinator(missionsDir, roles, kit, supervised.policy);
+        const intent: MissionIntent = kitBound
+          ? kitIntent()
+          : { goal: MULTI_STEP_GOAL, successCriteria: [], constraints: [], submittedBy: "user" };
+        const outcome = await coordinator.run(intent);
+        expect(outcome.outcome).not.toBe("completed");
+        expect(outcome.state).not.toBe("completed");
+        const events = coordinator.journalEvents();
+        expect(events.map((e) => e.type)).not.toContain("mission.completed");
+        expect(coordinator.audit().transitions.map((t) => t.to)).not.toContain("completed");
+      } finally {
+        rmSync(missionsDir, { recursive: true, force: true });
+      }
+    });
+  }
 });
