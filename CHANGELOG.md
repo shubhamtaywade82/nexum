@@ -10,6 +10,7 @@
 
 ### Changed
 
+- A mission now reaches `completed` through one function, `completeMission` in `src/orchestration/mission/mission-completion.ts`, and an architecture census test fails if any other file moves a mission to `completed`. No behaviour change; this is the prefactor for the Kit completion gate (TK-03).
 - Test split: `npm test` runs the non-server suites in parallel, then `npm run test:server` runs `tests/server` and `tests/protocol` serially, so HTTP harness timeouts no longer fail under load.
 
 ### Migration note
