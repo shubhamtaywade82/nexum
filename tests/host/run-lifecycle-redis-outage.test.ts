@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, afterEach, jest } from "@jest/globals";
 import { startRun, type RunServices } from "../../src/host/run-starter.js";
+import { followRun } from "../../src/host/follow-run.js";
 import { RunEventBridge } from "../../src/host/event-bridge.js";
 import { CreateRunRequestSchema } from "../../src/protocol/types.js";
 import type { Agent } from "../../src/cli/agent.js";
@@ -83,5 +84,81 @@ describe("a run during a Redis outage", () => {
     expect(appended).toContain("run.completed");
     expect(appended).not.toContain("run.failed");
     outage.mockRestore();
+  });
+
+  it("settles done and clears bookkeeping without rejecting when terminal event persistence fails", async () => {
+    const stderr = jest.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const agent = fakeAgent();
+    (agent as unknown as { runUserMessage: () => Promise<string> }).runUserMessage = async () => {
+      throw new Error("aborted");
+    };
+    const bridge = new RunEventBridge(agent, {});
+    const svc = {
+      registry: { getOrCreate: async () => ({ agent, bridge, lastUsedAt: Date.now() }) },
+      repos: {
+        sessions: { touch: async () => undefined },
+        messages: { append: async () => undefined },
+        runs: {
+          create: async (id: string, sessionId: string, goal: string) => ({ id, sessionId, goal, status: "running" }),
+          complete: async () => undefined,
+        },
+        events: {
+          append: async (event: { type: string }) => {
+            if (event.type === "run.failed") {
+              throw new Error('insert into "execution_events" violates foreign key constraint');
+            }
+            return 1;
+          },
+        },
+      },
+      eventBus: { publish: async () => undefined },
+      runOwners: new Map<string, string>(),
+      activeRuns: new Set<Promise<void>>(),
+      busySessions: new Set<string>(),
+    } as unknown as RunServices;
+
+    const started = await startRun(svc, "session-fk", CreateRunRequestSchema.parse({ goal: "fail" }));
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    await expect(started.done).resolves.toBeUndefined();
+    expect(svc.runOwners.size).toBe(0);
+    expect(svc.busySessions.size).toBe(0);
+    expect(svc.activeRuns.size).toBe(0);
+    stderr.mockRestore();
+  });
+
+  it("stops followRun cleanly without unhandled rejections when watchdog sees missing run row or transient DB error", async () => {
+    jest.useFakeTimers();
+    try {
+      const stderr = jest.spyOn(process.stderr, "write").mockImplementation(() => true);
+      let calls = 0;
+      const events: string[] = [];
+      const followPromise = followRun(
+        {
+          eventBus: { subscribe: async () => async () => undefined } as unknown as RunServices["eventBus"],
+          repos: {
+            events: { listByRun: async () => [] },
+            runs: {
+              get: async () => {
+                calls++;
+                if (calls === 1) throw new Error("pool temporarily closed");
+                return null;
+              },
+            },
+          } as unknown as RunServices["repos"],
+        },
+        "run-missing",
+        (ev) => events.push(ev.type),
+      );
+
+      await jest.advanceTimersByTimeAsync(2_100);
+      await jest.advanceTimersByTimeAsync(2_100);
+      await expect(followPromise).resolves.toBeUndefined();
+      expect(events).toEqual([]);
+      stderr.mockRestore();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
