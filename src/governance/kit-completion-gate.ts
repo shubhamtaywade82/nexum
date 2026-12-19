@@ -31,7 +31,25 @@ export interface GateState {
   acceptedCodeStateHash: string;
 }
 
+/** A value that names nothing: two blanks would otherwise "match" (TK-04). */
+function isBlank(value: unknown): boolean {
+  return typeof value !== "string" || value.trim() === "";
+}
+
 export function evaluateCompletion(req: CompletionRequest, state: GateState): CompletionDecision {
+  const values = [
+    req.runId,
+    req.acceptanceCriteriaHash,
+    req.evidenceLedgerHash,
+    req.codeStateHash,
+    state.ownedRunId,
+    state.lockedCriteriaHash,
+    state.acceptedEvidenceHash,
+    state.acceptedCodeStateHash,
+  ];
+  if (values.some(isBlank)) {
+    return { allowed: false, reason: "missing_value" };
+  }
   if (req.runId !== state.ownedRunId) {
     return { allowed: false, reason: "run_id_mismatch" };
   }
@@ -57,6 +75,11 @@ export function isBypassAttempt(req: CompletionRequest): boolean {
 
 /**
  * The single chokepoint for completing a Kit-governed task from Nexum.
+ *
+ * TK-04 status: not yet called by the mission coordinator. Both `kitVerdict` and `GateState` are supplied
+ * by the caller, so the gate cannot tell a Kit decision from a caller's claim; wiring it needs the Kit
+ * completion verdict contract (TK-01), which waits on decisions D3 and D5. Until then the coordinator's
+ * completion path (mission-completion.ts) requires the Kit's own journal-verify verdict instead.
  * Returns the decision; callers must abort on `allowed === false`.
  * No other code path may mark a Kit-governed task complete.
  */

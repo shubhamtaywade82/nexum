@@ -10,6 +10,7 @@
 
 ### Changed
 
+- `completeMission` now refuses instead of reporting success (TK-04). A `complete` decision outside `verifying`, a Kit-bound mission without a passed Kit journal-verify (checked before any lifecycle transition), and a refused `verifying -> completed` transition all end the mission `failed`; before, the outcome read `completed` while the lifecycle stayed in another state. A Kit-bound mission (a Kit binding, or `requireKitWorkflow`) whose goal scores single-step no longer falls back to single-agent. A second delegation after a verification now returns through `planning` (it used to fail the lifecycle silently while the mission carried on), and a refused transition there ends the mission. The ECO-002 completion gate refuses empty or blank values; it is still not called by the coordinator (it needs the Kit verdict contract, TK-01).
 - A mission now reaches `completed` through one function, `completeMission` in `src/orchestration/mission/mission-completion.ts`, and an architecture census test fails if any other file moves a mission to `completed`. No behaviour change; this is the prefactor for the Kit completion gate (TK-03).
 - Test split: `npm test` runs the non-server suites in parallel, then `npm run test:server` runs `tests/server` and `tests/protocol` serially, so HTTP harness timeouts no longer fail under load.
 
