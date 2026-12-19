@@ -995,6 +995,10 @@ export class MissionCoordinator {
           }
           const executing = this.transitionOr("executing", "decision(delegate) validated");
           if (executing) return executing;
+          // TK-04: verification judges the work done so far. New work makes every earlier verdict stale,
+          // so `complete` needs a verify (and, Kit-bound, a journal-verify) after the last delegation.
+          this.cycle.verificationVerdicts = [];
+          this.cycle.kitJournalVerified = false;
           this.emit({
             type: "mission.delegation",
             missionId: this.missionId,
