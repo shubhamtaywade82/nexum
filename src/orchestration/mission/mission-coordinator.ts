@@ -59,6 +59,7 @@ import {
 import { MissionBudgetLedger, MissionLoopGuard } from "./mission-budget.js";
 import { MissionLifecycle, type MissionCheckpoint, type MissionLifecycleState } from "./mission-lifecycle.js";
 import { KIT_JOURNAL_GATE, KitMissionVerification, type KitPort } from "./verification.js";
+import { completeMission } from "./mission-completion.js";
 import { createMissionState } from "../../runtime/mission-derive.js";
 import type { MissionPhaseId, MissionState } from "../../runtime/types.js";
 import { findWorkspaceRoot, workspaceStateDir } from "../../platform/paths.js";
@@ -1066,10 +1067,12 @@ export class MissionCoordinator {
           continue;
         }
         case "complete": {
-          if (this.lifecycle.state === "verifying") {
-            this.transition("completed", "deterministic gates passed");
-          }
-          return this.finish("mission report assembled by the coordinator (not self-declared)", "completed");
+          // TK-03: the single completion path (the Kit gate, TK-04, guards it).
+          return completeMission({
+            state: this.lifecycle.state,
+            transition: (to, reason) => this.transition(to, reason),
+            finish: (summary, outcome) => this.finish(summary, outcome),
+          });
         }
         case "abort": {
           // An accepted commander abort: deterministic termination from any
