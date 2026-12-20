@@ -29,6 +29,19 @@ function useHarness(options: { token?: string } = {}) {
 
 const userMessage = (content: string) => ({ role: "user", content });
 
+/** Waits for in-flight OpenAI-compat temporary session runs and cleanup to drain before the next `cleanTables()`. */
+async function waitForTemporarySessionsToDrain(harness: ServerHarness, timeoutMs = 3_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let remaining: SessionSummary[] = [];
+  while (Date.now() < deadline) {
+    const { body } = await harness.getJson<{ sessions: SessionSummary[] }>("/sessions");
+    remaining = body.sessions;
+    if (remaining.length === 0) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  expect(remaining).toEqual([]);
+}
+
 describe("OpenAI-compatible API", () => {
   const { harness, complete } = useHarness();
 
@@ -158,6 +171,7 @@ describe("OpenAI-compatible API", () => {
 
       for (let i = 0; i < 100 && !sawAbort; i++) await new Promise((r) => setTimeout(r, 20));
       expect(sawAbort).toBe(true);
+      await waitForTemporarySessionsToDrain(harness);
     });
 
     describe("rejects what it cannot serve, in OpenAI's error shape", () => {
@@ -316,6 +330,7 @@ describe("OpenAI-compatible API", () => {
 
       for (let i = 0; i < 150 && !sawAbort; i++) await new Promise((r) => setTimeout(r, 20));
       expect(sawAbort).toBe(true);
+      await waitForTemporarySessionsToDrain(harness);
     });
   });
 
