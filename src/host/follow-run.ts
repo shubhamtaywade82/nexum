@@ -1,5 +1,6 @@
 import { runChannel } from "../infrastructure/redis/channels.js";
 import type { NexumRunEvent } from "../protocol/types.js";
+import { describeError } from "./http.js";
 import type { RunServices } from "./run-starter.js";
 
 const TERMINAL_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled", "run.interrupted"]);
@@ -45,14 +46,25 @@ export async function followRun(
     else deliver(seq, event);
   });
   const watchdog = setInterval(() => {
-    void repos.runs.get(runId).then(async (row) => {
-      if (finished || !row || !TERMINAL_STATUSES.has(row.status)) return;
-      await replayFrom();
-      if (!finished) {
-        finished = true;
-        finish();
-      }
-    });
+    void repos.runs
+      .get(runId)
+      .then(async (row) => {
+        if (finished) return;
+        if (!row) {
+          finished = true;
+          finish();
+          return;
+        }
+        if (!TERMINAL_STATUSES.has(row.status)) return;
+        await replayFrom();
+        if (!finished) {
+          finished = true;
+          finish();
+        }
+      })
+      .catch((err) => {
+        process.stderr.write(`[nexum host] watchdog status check failed for ${runId}: ${describeError(err)}\n`);
+      });
   }, STATUS_CHECK_MS);
   watchdog.unref();
 
