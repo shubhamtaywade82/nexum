@@ -879,7 +879,14 @@ describe("P6 PR 6.2 — coordinator wiring (Kit-bound missions)", () => {
       const supervised = resolveMissionPolicy();
       if (!supervised.ok || !supervised.policy) throw new Error("supervised policy refused");
       const kit = stubKit({ available: false }); // even a missing kit must not matter
+      // TK-04: a mission completes only from verifying, so the work is delegated first
       const { roles } = scriptedRoles([
+        decision({
+          decisionId: "cd_d1",
+          action: "delegate",
+          delegation: { goal: "implement TASK-001", requiredCapabilities: ["code-edit"] },
+          taskIds: ["TASK-001"],
+        }),
         decision({ decisionId: "cd_v1", action: "verify", taskIds: ["TASK-001"] }),
         decision({ decisionId: "cd_c1", action: "complete" }),
       ]);
@@ -897,4 +904,167 @@ describe("P6 PR 6.2 — coordinator wiring (Kit-bound missions)", () => {
       rmSync(missionsDir, { recursive: true, force: true });
     }
   });
+});
+
+// ── TK-04: completion bypasses closed at the coordinator ────────────────────
+
+describe("TK-04 — Kit-bound missions cannot complete around the Kit", () => {
+  const SINGLE_STEP_GOAL = "what does this error mean";
+
+  it("a Kit-bound mission whose goal scores single-step still runs the Kit workflow (no single-agent fallback)", async () => {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-tk04-"));
+    try {
+      const supervised = resolveMissionPolicy();
+      if (!supervised.ok || !supervised.policy) throw new Error("supervised policy refused");
+      const kit = stubKit();
+      const { roles } = scriptedRoles([decision({ decisionId: "cd_a1", action: "abort", rationale: "stop here" })]);
+      const coordinator = kitCoordinator(missionsDir, roles, kit, supervised.policy);
+      const outcome = await coordinator.run({ ...kitIntent(), goal: SINGLE_STEP_GOAL });
+      expect(outcome.state).not.toBe("single_agent");
+      const types = coordinator.journalEvents().map((e) => e.type);
+      expect(types).not.toContain("mission.single_agent_fallback");
+      expect(types).toContain("mission.activated");
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
+  });
+
+  it("requireKitWorkflow with a single-step goal and no binding aborts instead of falling back", async () => {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-tk04-"));
+    try {
+      const kit = stubKit();
+      const { roles } = scriptedRoles([]);
+      const coordinator = kitCoordinator(missionsDir, roles, kit);
+      const outcome = await coordinator.run({ ...kitIntent(), goal: SINGLE_STEP_GOAL, kitBinding: undefined });
+      expect(outcome.outcome).toBe("aborted");
+      expect(outcome.summary).toContain("no Kit feature/fix binding");
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a non-Kit single-step goal keeps the single-agent fallback (INV-13)", async () => {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-tk04-"));
+    try {
+      const supervised = resolveMissionPolicy();
+      if (!supervised.ok || !supervised.policy) throw new Error("supervised policy refused");
+      const kit = stubKit();
+      const { roles } = scriptedRoles([]);
+      const coordinator = kitCoordinator(missionsDir, roles, kit, supervised.policy);
+      const outcome = await coordinator.run({
+        goal: SINGLE_STEP_GOAL,
+        successCriteria: [],
+        constraints: [],
+        submittedBy: "user",
+      });
+      expect(outcome.state).toBe("single_agent");
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
+  });
+
+  it("an accepted complete outside verifying fails; it never reads as completed", async () => {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-tk04-"));
+    try {
+      const supervised = resolveMissionPolicy();
+      if (!supervised.ok || !supervised.policy) throw new Error("supervised policy refused");
+      const kit = stubKit();
+      // verify then complete with nothing delegated: the lifecycle is in planning, not verifying
+      const { roles } = scriptedRoles([
+        decision({ decisionId: "cd_v1", action: "verify", taskIds: ["TASK-001"] }),
+        decision({ decisionId: "cd_c1", action: "complete" }),
+      ]);
+      const coordinator = kitCoordinator(missionsDir, roles, kit, supervised.policy);
+      const outcome = await coordinator.run({
+        goal: MULTI_STEP_GOAL,
+        successCriteria: [],
+        constraints: [],
+        submittedBy: "user",
+      });
+      expect(outcome.outcome).toBe("failed");
+      expect(outcome.state).not.toBe("completed");
+      expect(outcome.summary).toContain("not verifying");
+      expect(coordinator.journalEvents().map((e) => e.type)).not.toContain("mission.completed");
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a second delegation after verification returns through planning, so the mission really completes", async () => {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-tk04-"));
+    try {
+      const supervised = resolveMissionPolicy({
+        overrides: { budget: { maxChildren: 16 }, delegationPolicy: { maxTotalChildren: 16 } },
+      });
+      if (!supervised.ok || !supervised.policy) throw new Error("supervised policy refused");
+      const kit = stubKit();
+      const delegate = (id: string) =>
+        decision({
+          decisionId: id,
+          action: "delegate",
+          delegation: { goal: "work on TASK-001", requiredCapabilities: ["code-edit"] },
+          taskIds: ["TASK-001"],
+        });
+      const { roles } = scriptedRoles([
+        delegate("cd_d1"),
+        delegate("cd_d2"),
+        decision({ decisionId: "cd_v1", action: "verify", taskIds: ["TASK-001"] }),
+        decision({ decisionId: "cd_c1", action: "complete" }),
+      ]);
+      const coordinator = kitCoordinator(missionsDir, roles, kit, supervised.policy);
+      const outcome = await coordinator.run({
+        goal: MULTI_STEP_GOAL,
+        successCriteria: [],
+        constraints: [],
+        submittedBy: "user",
+      });
+      expect(outcome.outcome).toBe("completed");
+      expect(outcome.state).toBe("completed");
+      const path = coordinator.audit().transitions.map((t) => t.to);
+      expect(path).not.toContain("failed");
+      const firstVerifying = path.indexOf("verifying");
+      expect(path.slice(firstVerifying + 1, firstVerifying + 3)).toEqual(["planning", "executing"]);
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
+  });
+
+  for (const kitBound of [false, true]) {
+    it(`evidence from before the last delegation cannot complete the mission (${kitBound ? "Kit-bound" : "not Kit-bound"})`, async () => {
+      const missionsDir = mkdtempSync(join(tmpdir(), "nexum-tk04-"));
+      try {
+        const supervised = resolveMissionPolicy({
+          overrides: { budget: { maxChildren: 16 }, delegationPolicy: { maxTotalChildren: 16 } },
+        });
+        if (!supervised.ok || !supervised.policy) throw new Error("supervised policy refused");
+        const kit = stubKit();
+        const delegate = (id: string) =>
+          decision({
+            decisionId: id,
+            action: "delegate",
+            delegation: { goal: "work on TASK-001", requiredCapabilities: ["code-edit"] },
+            taskIds: ["TASK-001"],
+          });
+        // delegate, verify (passes), delegate again (unverified work), complete
+        const { roles } = scriptedRoles([
+          delegate("cd_d1"),
+          decision({ decisionId: "cd_v1", action: "verify", taskIds: ["TASK-001"] }),
+          delegate("cd_d2"),
+          decision({ decisionId: "cd_c1", action: "complete" }),
+        ]);
+        const coordinator = kitCoordinator(missionsDir, roles, kit, supervised.policy);
+        const intent: MissionIntent = kitBound
+          ? kitIntent()
+          : { goal: MULTI_STEP_GOAL, successCriteria: [], constraints: [], submittedBy: "user" };
+        const outcome = await coordinator.run(intent);
+        expect(outcome.outcome).not.toBe("completed");
+        expect(outcome.state).not.toBe("completed");
+        const events = coordinator.journalEvents();
+        expect(events.map((e) => e.type)).not.toContain("mission.completed");
+        expect(coordinator.audit().transitions.map((t) => t.to)).not.toContain("completed");
+      } finally {
+        rmSync(missionsDir, { recursive: true, force: true });
+      }
+    });
+  }
 });

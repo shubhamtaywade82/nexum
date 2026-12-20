@@ -59,6 +59,7 @@ import {
 import { MissionBudgetLedger, MissionLoopGuard } from "./mission-budget.js";
 import { MissionLifecycle, type MissionCheckpoint, type MissionLifecycleState } from "./mission-lifecycle.js";
 import { KIT_JOURNAL_GATE, KitMissionVerification, type KitPort } from "./verification.js";
+import { completeMission } from "./mission-completion.js";
 import { createMissionState } from "../../runtime/mission-derive.js";
 import type { MissionPhaseId, MissionState } from "../../runtime/types.js";
 import { findWorkspaceRoot, workspaceStateDir } from "../../platform/paths.js";
@@ -734,7 +735,11 @@ export class MissionCoordinator {
     });
     this.transition("triaging", "complexity + policy gate");
     const gate = assessComplexity(intent.goal);
-    if (!gate.multiStep) {
+    // TK-04: a Kit-bound mission (a feature/fix binding, or a policy that requires the Kit workflow) is
+    // never handed to the single-agent path, whatever its goal scores: that path finishes outside the
+    // Kit gates. The loop prelude then mounts the Kit, or aborts a requireKitWorkflow mission ungated.
+    const kitBound = (intent.kitBinding ?? null) !== null || this.policy.requireKitWorkflow;
+    if (!gate.multiStep && !kitBound) {
       // INV-13: below threshold and no risk signals — the trio is never
       // instantiated; the worker continues on the ordinary interactive path.
       this.emit({ type: "mission.single_agent_fallback", missionId: this.missionId, agentId: "coordinator" });
@@ -744,7 +749,10 @@ export class MissionCoordinator {
       );
     }
     this.emit({ type: "mission.activated", missionId: this.missionId, agentId: "coordinator" });
-    this.transition("observing", `complexity gate: multi-step (score ${gate.score})`);
+    this.transition(
+      "observing",
+      gate.multiStep ? `complexity gate: multi-step (score ${gate.score})` : `Kit-bound mission (score ${gate.score})`,
+    );
     return this.suspendedOutcome("mission activated; awaiting role turns (drive with run())");
   }
 
@@ -978,7 +986,19 @@ export class MissionCoordinator {
           if (!this.beginChild()) return this.budgetTerminated();
           const delegationId = newDelegationId();
           this.lifecycle.trackDelegation(delegationId);
-          this.transition("executing", "decision(delegate) validated");
+          // TK-04: a further delegation after a verification goes back through planning (verifying ->
+          // planning -> executing, SPEC §7.1). The direct verifying -> executing edge does not exist, and
+          // a refused transition ends the mission here instead of working on with a failed lifecycle.
+          if (this.lifecycle.state === "verifying") {
+            const replanned = this.transitionOr("planning", "another delegation after verification");
+            if (replanned) return replanned;
+          }
+          const executing = this.transitionOr("executing", "decision(delegate) validated");
+          if (executing) return executing;
+          // TK-04: verification judges the work done so far. New work makes every earlier verdict stale,
+          // so `complete` needs a verify (and, Kit-bound, a journal-verify) after the last delegation.
+          this.cycle.verificationVerdicts = [];
+          this.cycle.kitJournalVerified = false;
           this.emit({
             type: "mission.delegation",
             missionId: this.missionId,
@@ -1066,10 +1086,18 @@ export class MissionCoordinator {
           continue;
         }
         case "complete": {
-          if (this.lifecycle.state === "verifying") {
-            this.transition("completed", "deterministic gates passed");
-          }
-          return this.finish("mission report assembled by the coordinator (not self-declared)", "completed");
+          // TK-03: the single completion path (the Kit gate, TK-04, guards it).
+          return completeMission({
+            state: this.lifecycle.state,
+            kitBound: this.kitVerification !== undefined || this.policy.requireKitWorkflow,
+            kitJournalVerified: this.cycle.kitJournalVerified,
+            transition: (to, reason) => this.transition(to, reason),
+            fail: (reason) => {
+              this.fail(reason);
+              return this.finish(reason, "failed");
+            },
+            finish: (summary, outcome) => this.finish(summary, outcome),
+          });
         }
         case "abort": {
           // An accepted commander abort: deterministic termination from any
