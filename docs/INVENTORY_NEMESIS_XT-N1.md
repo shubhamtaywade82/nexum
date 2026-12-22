@@ -11,9 +11,10 @@ is the evidence base for that alignment. No code changes accompany it.
   (`NEXUM_TEST_NO_GLOBAL=true node --experimental-vm-modules …`).
 - `main` is protected: 1 approving review + `Build & Test` (Node 22.x/24.x)
   required checks; no force pushes.
-- No npm dependency on `@agentic-sdlc-kit/*`: the kit is consumed through
-  its CLI and its published contracts are mirrored structurally, not
-  imported.
+- The kit is consumed through its CLI. Nexum depends on
+  `@agentic-sdlc-kit/contracts` only for types: the CT-05 port types in
+  `src/orchestration/kit-orchestration-port.ts`. The CLI adapter's shapes
+  are still mirrored structurally.
 
 ## Existing kit adapter (already on main)
 
