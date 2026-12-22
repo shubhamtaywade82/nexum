@@ -798,6 +798,34 @@ describe("P6 PR 6.2 — coordinator wiring (Kit-bound missions)", () => {
     }
   });
 
+  it("bound but optional + Kit missing never completes: complete needs a Kit journal-verify (D5)", async () => {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-kit-e2e-"));
+    try {
+      const policy = resolveMissionPolicy({
+        overrides: { budget: { maxChildren: 16 }, delegationPolicy: { maxTotalChildren: 16 } },
+      });
+      if (!policy.ok || !policy.policy) throw new Error("policy refused");
+      const kit = stubKit({ available: false });
+      const { roles } = scriptedRoles([
+        decision({
+          decisionId: "cd_d1",
+          action: "delegate",
+          delegation: { goal: "implement TASK-001", requiredCapabilities: ["code-edit"] },
+          taskIds: ["TASK-001"],
+        }),
+        decision({ decisionId: "cd_verify", action: "verify", taskIds: ["TASK-001"] }),
+        decision({ decisionId: "cd_complete", action: "complete" }),
+      ]);
+      const coordinator = kitCoordinator(missionsDir, roles, kit, policy.policy);
+      const outcome = await coordinator.run(kitIntent()); // binding present, policy does not require
+      expect(outcome.outcome).toBe("failed");
+      expect(outcome.summary).toContain("no passed Kit journal-verify");
+      expect(kit.calls.length).toBe(0);
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
+  });
+
   it("delegate → the Kit's required phase advances through the adapter (never an LLM)", async () => {
     const missionsDir = mkdtempSync(join(tmpdir(), "nexum-kit-e2e-"));
     try {
