@@ -1,10 +1,8 @@
 /**
- * NEMESIS XT-N1 — the kit's OrchestrationPort surface, mirrored structurally
- * (CT-05, @agentic-sdlc-kit/contracts control-plane/ports.ts). nexum has no npm
- * dependency on the kit: like the mission plane mirrors the CLI adapter, this
- * module mirrors the port's shapes and binds them to nexum machinery —
- * `delegate` to the worker delegation path (Delegator semantics), `resume` to
- * the mission checkpoint store.
+ * NEMESIS XT-N1 — the kit's OrchestrationPort (CT-05, imported from
+ * @agentic-sdlc-kit/contracts so a kit change that breaks it fails the build),
+ * bound to nexum machinery — `delegate` to the worker delegation path
+ * (Delegator semantics), `resume` to the mission checkpoint store.
  *
  * Fail-closed (the inventory's rules): an invalid taskId/prompt or an unknown
  * checkpoint ref is an error, never a silent pass. `status: "completed"` only
@@ -15,29 +13,11 @@
  * (tests/architecture/mission-layering.test.ts).
  */
 
+import type { OrchestrationPort } from "@agentic-sdlc-kit/contracts";
 import type { DelegationRequest } from "./delegation/delegator.js";
 import type { MissionCheckpoint } from "./mission/mission-lifecycle.js";
 
-// ── CT-05 mirror (structural typing; the kit's interface, verbatim shape) ──
-
-/** The task a caller hands to nexum: one id plus the work's prompt. */
-export interface DelegatedTask {
-  readonly taskId: string;
-  readonly prompt: string;
-}
-
-/** The honest outcome of a delegated task. */
-export interface StructuredResult {
-  readonly taskId: string;
-  readonly status: "completed" | "failed";
-  readonly summary: string;
-}
-
-/** Kit CT-05 OrchestrationPort, mirrored. */
-export interface OrchestrationPort {
-  delegate(task: DelegatedTask): Promise<StructuredResult>;
-  resume(checkpoint_ref: string): Promise<void>;
-}
+export type { DelegatedTask, OrchestrationPort, StructuredResult } from "@agentic-sdlc-kit/contracts";
 
 // ── Injected machinery (production wiring; tests script them) ─────────────
 
