@@ -1083,7 +1083,7 @@ Evidence lands in the artifact store as `verification-evidence` and feeds
 
 | Failure | Detection | Behavior |
 | --- | --- | --- |
-| Kit missing (`resolveKitCliPath() → null`) | adapter start / `doctor` | Mission enters `degraded` with blocker `external-unavailable`; **never** silently proceeds without workflow gating. `requireKitWorkflow: true` missions go `aborted` with reason |
+| Kit missing (`resolveKitCliPath() → null`) | adapter start / `doctor` | Mission enters `degraded` with blocker `external-unavailable`; **never** silently proceeds without workflow gating. `requireKitWorkflow: true` missions go `aborted` with reason. A degraded mission that has a Kit binding cannot complete either: `complete` needs a passed Kit journal-verify (D5) |
 | Command timeout (default 60 s, configurable per op) | `executeKitCommand` timer | Operation marked failed; retry once; then blocker. No zombie processes (SIGTERM per existing implementation) |
 | Non-JSON output / parse failure | parse step | Fail-closed: treat as failure with raw output as artifact; never guess the phase state |
 | Phase invariant violation (Kit refuses) | non-zero exit + stderr | Surface as blocker + `commander.decision.rejected`; Predictor reassesses; no auto-bypass attempts (bounded retries) |
