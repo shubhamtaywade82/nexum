@@ -1089,7 +1089,7 @@ export class MissionCoordinator {
           // TK-03: the single completion path (the Kit gate, TK-04, guards it).
           return completeMission({
             state: this.lifecycle.state,
-            kitBound: this.kitVerification !== undefined || this.policy.requireKitWorkflow,
+            kitBound: kitBinding !== null || this.kitVerification !== undefined || this.policy.requireKitWorkflow,
             kitJournalVerified: this.cycle.kitJournalVerified,
             transition: (to, reason) => this.transition(to, reason),
             fail: (reason) => {
