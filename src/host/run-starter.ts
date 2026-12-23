@@ -165,7 +165,11 @@ async function runAgentInBackground(
         : { type: "run.failed", runId: ctx.runId, error: message, ts: Date.now() },
       cancelled ? "cancelled" : "failed",
       { error: message },
-    );
+    ).catch((finishErr) => {
+      process.stderr.write(
+        `[nexum host] failed to persist terminal state for ${ctx.runId}: ${describeError(finishErr)}\n`,
+      );
+    });
   } finally {
     agent.conversation.presentationInstructions = "";
     bridge.end();

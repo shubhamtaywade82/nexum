@@ -395,7 +395,7 @@ async function runCandidateEvaluation(
   engine: EvolutionEngine,
   values: Record<string, unknown>,
   candidateId: string,
-): Promise<void> {
+): Promise<number> {
   const cfg = loadConfig();
   const provider = new Provider({
     tier: cfg.tier,
@@ -417,10 +417,13 @@ async function runCandidateEvaluation(
     printOutcome(outcome);
   } catch (err) {
     console.error(`[Evolution] Evaluation failed: ${err instanceof Error ? err.message : String(err)}`);
+    // NEX-016: a failed legacy evaluation is a failed run, never exit 0.
+    return 1;
   }
+  return 0;
 }
 
-async function runBenchmarkSuites(engine: EvolutionEngine, root: string): Promise<void> {
+async function runBenchmarkSuites(engine: EvolutionEngine, root: string): Promise<number> {
   const episodes = loadRecentEpisodes(root, 20);
   const { plan } = engine.diagnoseEpisodes(episodes);
   const suites = plan?.recommendedBenchmarkCategories ?? ["execution", "agentic-looping"];
@@ -439,10 +442,13 @@ async function runBenchmarkSuites(engine: EvolutionEngine, root: string): Promis
     const passed = results.filter((r) => r.success).length;
     console.log(`[Evolution] Benchmark completed: ${passed}/${results.length} cases passed.`);
   } catch (err) {
-    console.log(
-      `[Evolution] Recommended suites: ${suites.join(", ")} (run skipped: ${err instanceof Error ? err.message : String(err)})`,
+    // NEX-016: a benchmark that never ran is a failed run, not a success.
+    console.error(
+      `[Evolution] Benchmark run failed for [${suites.join(", ")}]: ${err instanceof Error ? err.message : String(err)}`,
     );
+    return 1;
   }
+  return 0;
 }
 
 /**
@@ -493,28 +499,27 @@ export function metricsFromExperimentStore(store: ExperimentStore): EvolutionMet
   return tracker;
 }
 
-async function executeCommand(engine: EvolutionEngine, values: Record<string, unknown>, root: string): Promise<void> {
+async function executeCommand(engine: EvolutionEngine, values: Record<string, unknown>, root: string): Promise<number> {
   if (values.history) {
     console.log(formatHistory(engine.listVersions(), engine.getActiveVersion()));
-    return;
+    return 0;
   }
   if (typeof values.rollback === "string") {
     engine.rollback(values.rollback);
     console.log(`[Evolution] Active harness rolled back to ${values.rollback}.`);
-    return;
+    return 0;
   }
   if (typeof values.candidate === "string") {
-    await runCandidateEvaluation(engine, values, values.candidate);
-    return;
+    return runCandidateEvaluation(engine, values, values.candidate);
   }
   if (values.benchmark) {
-    await runBenchmarkSuites(engine, root);
-    return;
+    return runBenchmarkSuites(engine, root);
   }
   const limit = values.limit ? parseInt(values.limit as string, 10) : 20;
   const episodes = loadRecentEpisodes(root, limit);
   const { diagnoses, plan } = engine.diagnoseEpisodes(episodes);
   console.log(formatDiagnosesText(diagnoses, plan, episodes.length));
+  return 0;
 }
 
 /** Formats a mutation actuator result for CLI display. */
@@ -914,7 +919,7 @@ export async function activateRuntimeIfNeeded(
   return { ...base, commitSha: result.commitSha, activatedAt: pointer.activatedAt ?? Date.now(), ok: true };
 }
 
-async function executeMutationCommand(root: string, values: Record<string, unknown>): Promise<void> {
+async function executeMutationCommand(root: string, values: Record<string, unknown>): Promise<number> {
   const rawRepo = (values.repo as string | undefined) ?? ".";
   const repoRoot = resolve(root, rawRepo);
   const cfg = loadConfig();
@@ -929,13 +934,13 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
   const strategyName = (values.strategy as string | undefined) ?? (values.agent ? "agent" : defaultStrategy);
   if (values.agent && values.strategy && values.strategy !== "agent") {
     console.error(`--agent and --strategy ${values.strategy} conflict; pass only one.`);
-    return;
+    return 1;
   }
   if (strategyName && !(MUTATION_STRATEGIES as readonly string[]).includes(strategyName)) {
     console.error(
       `Unknown mutation strategy "${strategyName}" (expected ${MUTATION_STRATEGIES.map((n) => `"${n}"`).join(", ")}).`,
     );
-    return;
+    return 1;
   }
   // Verification profile: the gates the candidate must survive INSIDE the
   // worktree before it becomes a candidate commit. Default "fast" (format +
@@ -946,7 +951,7 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
     console.error(
       "--github requires NEXUM_GITHUB_OWNER and NEXUM_GITHUB_REPO (optionally NEXUM_GITHUB_TOKEN, NEXUM_GITHUB_BASE_BRANCH).",
     );
-    return;
+    return 1;
   }
   const githubEnabled = resolveGithubDeliveryEnabled(values, githubCfg);
   let profile: EvolutionVerificationProfile;
@@ -956,7 +961,7 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
     );
   } catch (err) {
     console.error((err as Error).message);
-    return;
+    return 1;
   }
   // v2.4: generalization evidence policy. Production delivery defaults to
   // "required-for-production" so a PR can only be opened for a candidate
@@ -967,7 +972,7 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
     policy = resolveGeneralizationPolicy(values, githubEnabled);
   } catch (err) {
     console.error((err as Error).message);
-    return;
+    return 1;
   }
   if (policy !== "optional") {
     console.log(
@@ -982,14 +987,14 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
     intervalMs = parseInt(values.interval as string, 10);
     if (Number.isNaN(intervalMs) || intervalMs <= 0) {
       console.error("--interval must be a positive number of milliseconds.");
-      return;
+      return 1;
     }
   }
   if (values["max-cycles"] !== undefined) {
     maxCycles = parseInt(values["max-cycles"] as string, 10);
     if (Number.isNaN(maxCycles) || maxCycles < 1) {
       console.error("--max-cycles must be a positive integer.");
-      return;
+      return 1;
     }
   }
   const keyPool = cfg.apiKeys ?? (cfg.apiKey ? [cfg.apiKey] : []);
@@ -1005,7 +1010,7 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
   const requestedParallel = values.parallel !== undefined ? parseInt(values.parallel as string, 10) : defaultParallel;
   if (Number.isNaN(requestedParallel) || requestedParallel < 1) {
     console.error("--parallel must be a positive integer.");
-    return;
+    return 1;
   }
   const parallel = Math.min(requestedParallel, maxAllowedParallel);
   if (parallel > 1 && cfg.tier === "cloud" && keyPool.length < parallel) {
@@ -1154,11 +1159,7 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
       ...(telemetryDigest ? { telemetryDigest } : {}),
       retainWorkspace: true,
       evaluateCandidate: async (artifact) => {
-        if (!values.benchmark) {
-          throw new Error(
-            "Candidate evaluation requires --benchmark (subprocess benchmark of the mutated worktree); pass a custom evaluateCandidate for other suites.",
-          );
-        }
+        guardCandidateEvaluation(values);
         console.log(`[Evolution] ${tag}Benchmarking candidate worktree across [${categories.join(", ") || "all"}]...`);
         candidateResults = await runBenchmarkInDir(repoRoot, artifact.workspace.worktreePath, categories, {
           model: cfg.model,
@@ -1326,11 +1327,7 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
       baselineResults,
       ...(telemetryDigest ? { telemetryDigest } : {}),
       evaluateCandidate: async (artifact) => {
-        if (!values.benchmark) {
-          throw new Error(
-            "Candidate evaluation requires --benchmark (subprocess benchmark of the mutated worktree); pass a custom evaluateCandidate for other suites.",
-          );
-        }
+        guardCandidateEvaluation(values);
         console.log(`[Evolution] ${tag}Benchmarking candidate worktree across [${categories.join(", ") || "all"}]...`);
         candidateResults = await runBenchmarkInDir(repoRoot, artifact.workspace.worktreePath, categories, {
           model: cfg.model,
@@ -1371,6 +1368,7 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
     return { ok: false, detail: `stage ${outcome.stage}: ${outcome.reason}` };
   };
 
+  let exitCode = 0;
   try {
     if (values.continuous) {
       // v2.4: persistent, policy-controlled evolution. The worker re-observes
@@ -1401,12 +1399,14 @@ async function executeMutationCommand(root: string, values: Record<string, unkno
       const outcome = await runCycle();
       if (outcome.skipped) {
         console.error("No operationalizable target from recent episodes; refusing to mutate blind.");
+        exitCode = 1;
       }
     }
   } finally {
     bench.close();
     registry?.close();
   }
+  return exitCode;
 }
 
 /** Groups failed tool calls across episodes by tool + error, most frequent first, with one sample of args each. */
@@ -1538,6 +1538,21 @@ function writeCycleArtifact(
 }
 
 /**
+ * NEX-016: candidate evaluation fails closed. Without --benchmark the cycle has
+ * no honest way to evaluate a mutated worktree, so the run refuses to continue
+ * rather than silently skipping evaluation or inventing a verdict. Shared by
+ * both cycle sites (solo and parallel slots); the thrown error propagates to
+ * the CLI exit path, which reports it as a non-zero exit code.
+ */
+export function guardCandidateEvaluation(values: Record<string, unknown>): void {
+  if (!values.benchmark) {
+    throw new Error(
+      "Candidate evaluation requires --benchmark (subprocess benchmark of the mutated worktree); pass a custom evaluateCandidate for other suites.",
+    );
+  }
+}
+
+/**
  * v2.4: --autonomous as a REAL execution mode. The flag was previously
  * declared in the CLI options and then silently ignored; now it dispatches:
  *
@@ -1549,14 +1564,13 @@ function writeCycleArtifact(
  *                    completed episode and reports the target it WOULD chase,
  *                    so the next run with --repo starts from formed evidence.
  */
-async function executeAutonomousCommand(root: string, values: Record<string, unknown>): Promise<void> {
+async function executeAutonomousCommand(root: string, values: Record<string, unknown>): Promise<number> {
   if (typeof values.repo === "string") {
-    await executeMutationCommand(root, values);
-    return;
+    return executeMutationCommand(root, values);
   }
   if (values.continuous) {
     console.error("--continuous requires --repo (the mutation loop needs a harness repository to mutate).");
-    return;
+    return 1;
   }
   const stateDir = workspaceStateDir(root);
   const bench = openEvolutionBench(stateDir);
@@ -1601,9 +1615,10 @@ async function executeAutonomousCommand(root: string, values: Record<string, unk
   } finally {
     bench.close();
   }
+  return 0;
 }
 
-async function executeMonitorCommand(root: string, values: Record<string, unknown>): Promise<void> {
+async function executeMonitorCommand(root: string, values: Record<string, unknown>): Promise<number> {
   void root;
   const telemetryPath = values.telemetry as string | undefined;
   const harnessId = values.harness as string | undefined;
@@ -1612,7 +1627,7 @@ async function executeMonitorCommand(root: string, values: Record<string, unknow
     console.error(
       "--monitor requires --telemetry <file.jsonl> and --harness <id> (or --experiment <id> with --watch).",
     );
-    return;
+    return 1;
   }
 
   if (values.watch) {
@@ -1633,7 +1648,7 @@ async function executeMonitorCommand(root: string, values: Record<string, unknow
           `[Monitor] Unknown experiment "${experimentId}" in ${join(stateDir, "experiments.db")} — run "nexum evolve --experiments" to list ids.`,
         );
         experimentStore.close();
-        return;
+        return 1;
       }
       console.log(
         `[Monitor] Monitoring experiment ${experimentId} (harness ${hydrated.candidate.harness}, state ${hydrated.lifecycle.state}) with automatic rollback on regression.`,
@@ -1645,7 +1660,7 @@ async function executeMonitorCommand(root: string, values: Record<string, unknow
       if (Number.isNaN(intervalMs) || intervalMs <= 0) {
         console.error("--interval must be a positive number of milliseconds.");
         experimentStore.close();
-        return;
+        return 1;
       }
     }
     const service = new ContinuousMonitorService({
@@ -1662,12 +1677,12 @@ async function executeMonitorCommand(root: string, values: Record<string, unknow
       process.removeListener("SIGINT", onSigint);
       experimentStore.close();
     }
-    return;
+    return 0;
   }
 
   if (!harnessId) {
     console.error("--monitor (one-shot) requires --harness <id>.");
-    return;
+    return 1;
   }
   const monitor = new ActivationMonitor();
   for (const sample of loadTelemetrySamples(telemetryPath)) {
@@ -1676,9 +1691,10 @@ async function executeMonitorCommand(root: string, values: Record<string, unknow
   // Without a registered envelope the monitor reports 'insufficient samples'
   // honestly; production callers register envelopes via the engine.
   console.log(formatActivationHealth(monitor.evaluate(harnessId)));
+  return 0;
 }
 
-async function executeClosedLoopCommand(root: string, values: Record<string, unknown>): Promise<void> {
+async function executeClosedLoopCommand(root: string, values: Record<string, unknown>): Promise<number> {
   const stateDir = workspaceStateDir(root);
   const bench = openEvolutionBench(stateDir);
   const experimentStore = bench.experiments;
@@ -1688,15 +1704,15 @@ async function executeClosedLoopCommand(root: string, values: Record<string, unk
   try {
     if (values.experience) {
       console.log(formatExperienceText(engine.digestExperience()));
-      return;
+      return 0;
     }
     if (values.experiments) {
       console.log(formatExperimentsText(experimentStore.listAll()));
-      return;
+      return 0;
     }
     if (values.report) {
       console.log(formatHealthReport(metricsFromExperimentStore(experimentStore).report()));
-      return;
+      return 0;
     }
     // Default v2 view: observation pipeline with target formation.
     const episodes = loadRecentEpisodes(root, limit);
@@ -1711,13 +1727,14 @@ async function executeClosedLoopCommand(root: string, values: Record<string, unk
   } finally {
     bench.close();
   }
+  return 0;
 }
 
-export async function runEvolutionCli(args: string[]): Promise<void> {
+export async function runEvolutionCli(args: string[]): Promise<number> {
   const { values } = parseArgs({ args, options: CLI_OPTIONS, allowPositionals: true });
   if (values.help) {
     console.log(HELP_TEXT);
-    return;
+    return 0;
   }
 
   // Task catalogue commands are dispatched before the rest so they do not
@@ -1752,22 +1769,18 @@ export async function runEvolutionCli(args: string[]): Promise<void> {
   // cycle; without it, an observation + planning cycle over ALL accumulated
   // experience.
   if (values.autonomous) {
-    await executeAutonomousCommand(root, values);
-    return;
+    return executeAutonomousCommand(root, values);
   }
   if (values.mutate) {
-    await executeMutationCommand(root, values);
-    return;
+    return executeMutationCommand(root, values);
   }
   if (values.monitor) {
-    await executeMonitorCommand(root, values);
-    return;
+    return executeMonitorCommand(root, values);
   }
 
   // v2 closed-loop commands use their own stores and engine.
   if (values.target || values.experience || values.experiments || values.report) {
-    await executeClosedLoopCommand(root, values);
-    return;
+    return executeClosedLoopCommand(root, values);
   }
 
   const stateDir = workspaceStateDir(root);
@@ -1775,7 +1788,7 @@ export async function runEvolutionCli(args: string[]): Promise<void> {
   const registry = new HarnessRegistry(join(stateDir, "evolution.db"));
   const engine = new EvolutionEngine({ registry });
   try {
-    await executeCommand(engine, values, root);
+    return await executeCommand(engine, values, root);
   } finally {
     registry.close();
   }

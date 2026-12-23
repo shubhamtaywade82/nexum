@@ -163,8 +163,14 @@ if (command === "benchmark") {
 
 if (command === "evolve") {
   const { runEvolutionCli } = await import("../dist/evolution/cli.js");
-  await runEvolutionCli(process.argv.slice(3));
-  process.exit(0);
+  try {
+    process.exit(await runEvolutionCli(process.argv.slice(3)));
+  } catch (err) {
+    // NEX-016: a thrown guard (e.g. candidate evaluation without --benchmark)
+    // is a failed run, never an unhandled rejection with an arbitrary code.
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
 }
 
 // Trust & security command areas (plugins / marketplace / mcp / credentials /
