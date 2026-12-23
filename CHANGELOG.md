@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Security
+
+- The Docker shell sandbox mounts an existing `.ai-kit/` read-only, beside `.nexum/`. A sandboxed agent could otherwise rewrite the Kit journal, run state or criteria lock that decide whether a Kit-bound mission may complete. `.ai-kit/` is not created when missing; a sandboxed agent can no longer edit `.ai-kit/project.yml` either.
+
 ### Fixed
 
 - Kit-bound missions no longer fail at `complete` with `evidence_reused_or_missing`. `verify` read the Kit journal tail before calling `kit next`, which records a new `next.offered` event, so the evidence hash always moved before `complete` compared it. `next` is now asked first.

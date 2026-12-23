@@ -61,6 +61,21 @@ function mountField(key: string, value: string): string {
   return /[",\n]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field;
 }
 
+/** Kit's state directory in an onboarded repository. */
+const KIT_STATE_DIR = ".ai-kit";
+
+/**
+ * The real path of a state directory to bind read-only, or undefined when there is none to bind.
+ * A symlinked directory is protected where it really lives, if the container can reach it.
+ */
+function readonlyStateDir(root: string, name: string, createIfMissing: boolean): string | undefined {
+  const statePath = join(root, name);
+  if (createIfMissing && !existsSync(statePath) && !isSymlink(statePath)) mkdirSync(statePath, { recursive: true });
+  const real = existsSync(statePath) ? realOrResolved(statePath) : undefined;
+  if (real && isWithin(root, real) && real !== root && lstatSync(real).isDirectory()) return real;
+  return undefined;
+}
+
 export class ShellTool extends Tool {
   // Output feeds straight into the chat context as a tool-result message —
   // capped well below a byte size that alone could blow a model's context
@@ -462,7 +477,7 @@ export class ShellTool extends Tool {
    *   2. the write scope — read-write
    *   3. .git/hooks and .git/config — read-only (a planted hook or
    *      core.fsmonitor would otherwise run on the HOST at the next git call);
-   *      .nexum/ — read-only (config and trust stores)
+   *      .nexum/ — read-only (config and trust stores); .ai-kit/ — read-only when present (Kit state)
    *   4. every sensitive file (masked with an empty file) and directory (masked
    *      with an empty tmpfs), so `cat .env` in the sandbox reads nothing
    */
@@ -489,15 +504,13 @@ export class ShellTool extends Tool {
     // Nexum's state (config, plugin installs, trust stores) is read-only too.
     // .nexum is created first when missing: otherwise the container could
     // create it and plant a config the next Nexum run on the host would load.
-    const statePath = join(root, STATE_DIR);
-    if (!existsSync(statePath) && !isSymlink(statePath)) mkdirSync(statePath, { recursive: true });
-    let stateReal: string | undefined;
-    // a symlinked state dir is protected where it really lives (if the container can reach it)
-    const real = existsSync(statePath) ? realOrResolved(statePath) : undefined;
-    if (real && isWithin(root, real) && real !== root && lstatSync(real).isDirectory()) {
-      args.push(...bind(real, toContainer(real), true));
-      stateReal = real;
-    }
+    const stateReal = readonlyStateDir(root, STATE_DIR, true);
+    if (stateReal) args.push(...bind(stateReal, toContainer(stateReal), true));
+    // Kit state (journal, run state, criteria locks) decides whether a Kit-bound mission may
+    // complete, so a sandboxed agent must not rewrite it. Not created when missing: an empty
+    // .ai-kit would make a repository that was never onboarded look Kit-onboarded.
+    const kitReal = readonlyStateDir(root, KIT_STATE_DIR, false);
+    if (kitReal) args.push(...bind(kitReal, toContainer(kitReal), true));
     const emptyFile = maskFile(stateReal);
 
     let secrets: SensitiveEntry[];
