@@ -98,6 +98,8 @@ interface StubKitConfig {
   chainVerify?: { exitCode: number; stderr?: string };
   /** The `journal-verify` answer. */
   journal?: { exitCode: number; valid?: boolean; lastHash?: string; eventCount?: number; stderr?: string };
+  /** The `work-route` answer (default: not a governed run). */
+  workRoute?: Partial<KitOutcome>;
   /** `available()` (default true). */
   available?: boolean;
 }
@@ -214,6 +216,8 @@ function stubKit(config: StubKitConfig = {}): StubKit {
             journal.exitCode,
           );
         }
+        case "work-route":
+          return outcomeFrom(config.workRoute ?? { parsed: { schemaVersion: 1, governedRun: null } });
         default:
           return outcomeFrom({ stderr: "unknown op", failure: "invalid-command" }, 1);
       }
@@ -248,18 +252,22 @@ function kitService(
 
 describe("P6 PR 6.2 — KitPort mirror stays in sync with the SdlcKitAdapter", () => {
   it("every KitPort op exists in the adapter's closed allowlist vocabulary", () => {
-    for (const op of ["feature-phase", "fix-phase", "next", "journal-verify"] as const) {
+    for (const op of ["feature-phase", "fix-phase", "next", "journal-verify", "work-route"] as const) {
       expect((SDLCKIT_OPS as readonly string[]).includes(op)).toBe(true);
     }
     // and the port deliberately does NOT widen the agent-facing ops
-    expect((SDLCKIT_OPS as readonly string[]).length).toBe(9);
+    expect((SDLCKIT_OPS as readonly string[]).length).toBe(10);
   });
 
   it("a real adapter behind the port bridge accepts every KitCommand kind (behavioral sync)", async () => {
     const calls: Array<{ argv: string[] }> = [];
     const runner: KitCommandRunner = async (invocation) => {
       calls.push({ argv: [...invocation.argv] });
-      return { stdout: JSON.stringify({ requiredAction: "run.completed" }), stderr: "", exitCode: 0 };
+      return {
+        stdout: JSON.stringify({ requiredAction: "run.completed", schemaVersion: 1, governedRun: null }),
+        stderr: "",
+        exitCode: 0,
+      };
     };
     const adapter = new SdlcKitAdapter({ cwd: "/repo", runner, resolveCli: () => "/mock/kit" });
     const port: KitPort = {
@@ -273,6 +281,7 @@ describe("P6 PR 6.2 — KitPort mirror stays in sync with the SdlcKitAdapter", (
       { op: "feature-phase", featureId: "FEATURE-001", taskId: "TASK-001", phase: "red" },
       { op: "fix-phase", fixId: "BUG-101", taskId: "TASK-002", phase: "green" },
       { op: "journal-verify", runId: "FEATURE-001" },
+      { op: "work-route", goal: "explain the parser" },
     ];
     for (const command of commands) {
       const outcome = await port.execute(command);
@@ -280,7 +289,7 @@ describe("P6 PR 6.2 — KitPort mirror stays in sync with the SdlcKitAdapter", (
       expect(outcome.failure).toBeNull();
     }
     // the argv the adapter built flows through the shared path
-    expect(calls.map((c) => c.argv[0])).toEqual(["next", "feature", "fix", "journal"]);
+    expect(calls.map((c) => c.argv[0])).toEqual(["next", "feature", "fix", "journal", "work"]);
   });
 });
 
@@ -1123,4 +1132,166 @@ describe("TK-04 — Kit-bound missions cannot complete around the Kit", () => {
       }
     });
   }
+});
+
+// ── Route gate: governed goals need a Kit binding before the mission starts ─
+
+describe("begin() route gate — unbound goals are classified by the Kit first", () => {
+  const FIX_GOAL = "fix the login error";
+
+  function supervised(): MissionPolicy {
+    const res = resolveMissionPolicy();
+    if (!res.ok || !res.policy) throw new Error("supervised policy refused");
+    return res.policy;
+  }
+
+  async function withCoordinator(
+    kit: StubKit,
+    drive: (coordinator: MissionCoordinator) => Promise<void>,
+    pol: MissionPolicy = supervised(),
+  ): Promise<void> {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-route-gate-"));
+    try {
+      await drive(kitCoordinator(missionsDir, scriptedRoles([]).roles, kit, pol));
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
+  }
+
+  function unbound(goal: string): MissionIntent {
+    return { goal, successCriteria: [], constraints: [], submittedBy: "user" };
+  }
+
+  for (const [kind, goal] of [
+    ["fix", FIX_GOAL],
+    ["feature", MULTI_STEP_GOAL],
+  ] as const) {
+    it(`refuses an unbound goal the Kit routes as a governed ${kind}`, async () => {
+      const kit = stubKit({ workRoute: { parsed: { schemaVersion: 1, governedRun: kind } } });
+      await withCoordinator(kit, async (coordinator) => {
+        const outcome = await coordinator.begin(unbound(goal));
+        expect(outcome.outcome).toBe("aborted");
+        expect(outcome.state).toBe("aborted");
+        expect(outcome.summary).toContain(`kit ${kind} <ID> start`);
+        expect(outcome.summary).toContain(`--kit ${kind}:<ID>`);
+        expect(kit.calls).toEqual([{ op: "work-route", goal }]);
+        const types = coordinator.journalEvents().map((e) => e.type);
+        expect(types).not.toContain("mission.single_agent_fallback");
+        expect(types[types.length - 1]).toBe("mission.aborted");
+      });
+    });
+  }
+
+  it("keeps the single-agent fallback when the route is not governed", async () => {
+    const kit = stubKit();
+    await withCoordinator(kit, async (coordinator) => {
+      expect((await coordinator.begin(unbound(FIX_GOAL))).state).toBe("single_agent");
+      expect(kit.calls).toEqual([{ op: "work-route", goal: FIX_GOAL }]);
+    });
+  });
+
+  it("proceeds for an unbound goal when the Kit is unavailable", async () => {
+    const kit = stubKit({ available: false });
+    await withCoordinator(kit, async (coordinator) => {
+      expect((await coordinator.begin(unbound(FIX_GOAL))).state).toBe("single_agent");
+      expect(kit.calls).toEqual([]);
+    });
+  });
+
+  for (const { label, stdout, exitCode } of [
+    { label: "a non-zero exit", stdout: "", exitCode: 1 },
+    { label: "non-JSON output", stdout: "Work kinds: fix", exitCode: 0 },
+    { label: "schemaVersion 2", stdout: '{"schemaVersion":2,"governedRun":null}', exitCode: 0 },
+    { label: "a missing governedRun", stdout: '{"schemaVersion":1}', exitCode: 0 },
+  ]) {
+    it(`refuses when the available Kit answers with ${label}`, async () => {
+      // Only the failing exit carries stderr, so the exit-0 cases show the parse reason itself.
+      const stderr = exitCode === 0 ? "" : "x".repeat(10_000);
+      const runner: KitCommandRunner = async () => ({ stdout, stderr, exitCode });
+      const adapter = new SdlcKitAdapter({ cwd: "/repo", runner, resolveCli: () => "/mock/kit" });
+      const port: KitPort = {
+        available: () => adapter.available(),
+        execute: (command) => adapter.execute(command as SdlcKitCommand),
+      };
+      await withCoordinator({ port, calls: [] }, async (coordinator) => {
+        const outcome = await coordinator.begin(unbound(FIX_GOAL));
+        expect(outcome.outcome).toBe("aborted");
+        expect(outcome.summary).toMatch(/^kit work route failed: /);
+        expect(outcome.summary).not.toContain("Kit CLI unavailable");
+        if (exitCode === 0) expect(outcome.summary).toContain("not a valid work route");
+        expect(coordinator.journalEvents().map((e) => e.type)).toContain("mission.aborted");
+      });
+    });
+  }
+
+  it("refuses when the Kit port throws instead of answering", async () => {
+    const port: KitPort = {
+      available: () => true,
+      execute: async () => {
+        throw new Error("port exploded");
+      },
+    };
+    await withCoordinator({ port, calls: [] }, async (coordinator) => {
+      const outcome = await coordinator.begin(unbound(FIX_GOAL));
+      expect(outcome.outcome).toBe("aborted");
+      expect(outcome.summary).toBe("kit work route failed: port exploded");
+    });
+  });
+
+  it("re-runs the route gate when a mission is resumed from triaging", async () => {
+    const kit = stubKit({ workRoute: { parsed: { schemaVersion: 1, governedRun: "fix" } } });
+    await withCoordinator(kit, async (coordinator) => {
+      // A bound begin is never routed; its checkpoint, set back to triaging, stands in for an interrupted gate.
+      const begun = await coordinator.begin(kitIntent());
+      const interrupted = { ...begun.checkpoint, state: "triaging" as const };
+      const outcome = await coordinator.run(unbound(FIX_GOAL), interrupted);
+      expect(outcome.outcome).toBe("aborted");
+      expect(outcome.summary).toContain("kit fix <ID> start");
+      expect(kit.calls).toEqual([{ op: "work-route", goal: FIX_GOAL }]);
+    });
+  });
+
+  it("refuses requireKitWorkflow without a binding in begin(), without routing", async () => {
+    const kit = stubKit();
+    await withCoordinator(
+      kit,
+      async (coordinator) => {
+        const outcome = await coordinator.begin(unbound(FIX_GOAL));
+        expect(outcome.outcome).toBe("aborted");
+        expect(outcome.summary).toContain("no Kit feature/fix binding");
+        expect(kit.calls).toEqual([]);
+      },
+      kitPolicy(),
+    );
+  });
+
+  it("refuses a resumed requireKitWorkflow mission without a binding", async () => {
+    await withCoordinator(
+      stubKit(),
+      async (coordinator) => {
+        const begun = await coordinator.begin(kitIntent());
+        const outcome = await coordinator.run(unbound(FIX_GOAL), begun.checkpoint);
+        expect(outcome.outcome).toBe("aborted");
+        expect(outcome.summary).toContain("no Kit feature/fix binding");
+      },
+      kitPolicy(),
+    );
+  });
+
+  it("run() returns the begin refusal without entering the loop", async () => {
+    const kit = stubKit({ workRoute: { parsed: { schemaVersion: 1, governedRun: "feature" } } });
+    await withCoordinator(kit, async (coordinator) => {
+      expect((await coordinator.run(unbound(MULTI_STEP_GOAL))).outcome).toBe("aborted");
+      expect(kit.calls.map((c) => c.op)).toEqual(["work-route"]);
+      expect(coordinator.journalEvents().map((e) => e.type)).not.toContain("tracker.report");
+    });
+  });
+
+  it("a bound mission is never routed", async () => {
+    const kit = stubKit({ workRoute: { parsed: { schemaVersion: 1, governedRun: "feature" } } });
+    await withCoordinator(kit, async (coordinator) => {
+      expect((await coordinator.begin(kitIntent())).state).toBe("observing");
+      expect(kit.calls).toEqual([]);
+    });
+  });
 });

@@ -62,17 +62,17 @@ type AutonomyName = (typeof AUTONOMY_PROFILES)[number];
  * the cross-plane handoff stays fail-closed; a mirror-sync test proves the
  * surfaces agree behaviorally.
  */
-function kitPortFor(adapter: SdlcKitAdapter): { port: KitPort } {
+function kitPortFor(adapter: SdlcKitAdapter): KitPort {
   return {
-    port: {
-      available: () => adapter.available(),
-      execute: (command) => adapter.execute(command as SdlcKitCommand),
-    },
+    available: () => adapter.available(),
+    execute: (command) => adapter.execute(command as SdlcKitCommand),
   };
 }
 
 export interface MissionCliOptions {
   cwd?: string;
+  /** Test seam: replaces the real Kit CLI adapter. */
+  kitPort?: KitPort;
 }
 
 function missionsDirFor(cwd: string): string {
@@ -120,7 +120,7 @@ export async function runMissionCli(argv: string[], cliOpts: MissionCliOptions =
       return i >= 0 ? rest[i + 1] : undefined;
     };
     // Kit binding (SPEC §10.5): `--kit feature:<FEATURE-ID>` or `--kit fix:<BUG-ID>`
-    // — the adapter is mounted only when a run id is bound.
+    // — an unbound goal is routed by the Kit instead, and refused if it is governed work.
     const kitFlag = flag("kit");
     let kitBinding: NonNullable<MissionIntent["kitBinding"]> | undefined;
     if (kitFlag !== undefined) {
@@ -177,11 +177,10 @@ export async function runMissionCli(argv: string[], cliOpts: MissionCliOptions =
       ...(kitBinding ? { kitBinding } : {}),
       ...(pilotClass !== undefined ? { pilotClass } : {}),
     };
-    // Mount the adapter ONLY for a bound run (SPEC §10.5). An unavailable
-    // Kit is surfaced here, never silently ignored — the mission will abort
-    // ungated when it is driven (requireKitWorkflow).
-    const kitAdapter = kitBinding !== undefined ? new SdlcKitAdapter({ cwd }) : null;
-    if (kitBinding !== undefined && (kitAdapter === null || !kitAdapter.available())) {
+    // An unavailable Kit is surfaced here for a bound run, never silently
+    // ignored — the mission will abort ungated when it is driven (requireKitWorkflow).
+    const kitPort = cliOpts.kitPort ?? kitPortFor(new SdlcKitAdapter({ cwd }));
+    if (kitBinding !== undefined && !kitPort.available()) {
       console.error(
         `warning: Kit CLI unavailable (external-unavailable) — the bound run ${kitBinding.kind}:${kitBinding.id} ` +
           `will abort rather than proceed ungated when driven (SPEC §10.5)`,
@@ -191,7 +190,7 @@ export async function runMissionCli(argv: string[], cliOpts: MissionCliOptions =
       policy: resolved.policy,
       ...unwiredPorts(),
       missionsDir,
-      ...(kitAdapter !== null && kitAdapter.available() ? kitPortFor(kitAdapter) : {}),
+      kit: { port: kitPort },
     });
     const outcome = await coordinator.begin(intent);
     console.log(`mission:   ${outcome.missionId}`);
@@ -199,7 +198,7 @@ export async function runMissionCli(argv: string[], cliOpts: MissionCliOptions =
     console.log(`state:     ${outcome.state}`);
     console.log(`summary:   ${outcome.summary}`);
     console.log(`directory: ${missionsDir}`);
-    return 0;
+    return outcome.outcome === "aborted" ? 1 : 0;
   }
 
   if (sub === "status") {

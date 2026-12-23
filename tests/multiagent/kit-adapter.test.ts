@@ -100,6 +100,7 @@ describe("P6 PR 6.1 — SdlcKitAdapter (typed, allowlisted, fail-closed)", () =>
         "fix-phase",
         "next",
         "journal-verify",
+        "work-route",
       ]);
     });
 
@@ -340,6 +341,60 @@ describe("P6 PR 6.1 — SdlcKitAdapter (typed, allowlisted, fail-closed)", () =>
       expect(result.ok).toBe(true);
       expect(result.parsed).toBeNull();
     });
+  });
+
+  // ── work-route (goal classification) ──────────────────────────────────────
+
+  describe("work-route — the goal is one argv element and the answer is validated", () => {
+    async function route(goal: unknown, reply: unknown = { schemaVersion: 1, governedRun: null }) {
+      const { runner, calls } = scriptedRunner({ responses: [{ stdout: JSON.stringify(reply) }] });
+      const adapter = new SdlcKitAdapter({ cwd: "/repo", runner, resolveCli: CLI_PRESENT });
+      const result = await adapter.execute({ op: "work-route", goal } as SdlcKitCommand);
+      return { result, argvs: calls.map((call) => call.argv) };
+    }
+
+    it("passes the trimmed goal as one element", async () => {
+      const { result, argvs } = await route("  fix the login; rm -rf /  ");
+      expect(result.failure).toBeNull();
+      expect(argvs).toEqual([["work", "route", "fix the login; rm -rf /", "--json"]]);
+    });
+
+    it("keeps '--attach' inside the goal as text", async () => {
+      const { argvs } = await route("explain the --attach flag");
+      expect(argvs).toEqual([["work", "route", "explain the --attach flag", "--json"]]);
+    });
+
+    for (const goal of ["", "   ", "--fix login", "  -x", undefined]) {
+      it(`refuses goal ${JSON.stringify(goal)} without spawning`, async () => {
+        const { result, argvs } = await route(goal);
+        expect(result.failure).toBe("invalid-command");
+        expect(result.stderr).toContain("goal is empty or starts with '-'");
+        expect(argvs).toEqual([]);
+      });
+    }
+
+    it("accepts an unknown extra key from a newer Kit", async () => {
+      const { result } = await route("add export", {
+        schemaVersion: 1,
+        governedRun: "feature",
+        futureField: true,
+      });
+      expect(result.ok).toBe(true);
+      expect(result.parsed).toMatchObject({ governedRun: "feature" });
+    });
+
+    for (const reply of [
+      { schemaVersion: 2, governedRun: null },
+      { schemaVersion: 1 },
+      { schemaVersion: 1, governedRun: "epic" },
+    ]) {
+      it(`fails closed on ${JSON.stringify(reply)}`, async () => {
+        const { result } = await route("add export", reply);
+        expect(result.ok).toBe(false);
+        expect(result.failure).toBe("parse");
+        expect(result.parsed).toBeNull();
+      });
+    }
   });
 
   // ── Exit codes (SPEC §10.5 row 4) ─────────────────────────────────────────

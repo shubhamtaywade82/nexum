@@ -46,7 +46,7 @@ export type KitPhase = "start" | "red" | "green" | "refactor" | "baseline" | "ve
 
 /**
  * The command subset the mission plane consumes (SPEC §10.2): the phase
- * machine, the `next` protocol and the journal audit. `inspect`/`doctor`/
+ * machine, the `next` protocol, the journal audit and goal routing. `inspect`/`doctor`/
  * `validate-spec`/`validate-plan`/`verify` remain agent-facing tools
  * (`sdlc_*`) — they are deliberately NOT part of the coordinator surface.
  */
@@ -54,7 +54,8 @@ export type KitCommand =
   | { op: "feature-phase"; featureId: string; taskId: string; phase: KitPhase }
   | { op: "fix-phase"; fixId: string; taskId: string; phase: KitPhase }
   | { op: "next" }
-  | { op: "journal-verify"; runId: string };
+  | { op: "journal-verify"; runId: string }
+  | { op: "work-route"; goal: string };
 
 /** Structural twin of the adapter's SdlcKitResult (sync-tested). */
 export interface KitOutcome {
