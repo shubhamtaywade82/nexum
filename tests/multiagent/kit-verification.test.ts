@@ -52,6 +52,7 @@ import {
   type KitCommandRunner,
   type SdlcKitCommand,
 } from "../../src/domains/agentic-sdlc-kit/adapter.js";
+import { KitCompletionVerdictSchema, type KitCompletionVerdict } from "@agentic-sdlc-kit/contracts";
 
 // ── stub Kit (the injected port — scripted responses per op) ────────────────
 
@@ -89,6 +90,43 @@ function featureRunState(
   };
 }
 
+/** `kit journal <ID> --verify --json` completionVerdict, exactly the Kit 2.15.0 shape. */
+function completionVerdict(overrides: Partial<KitCompletionVerdict> = {}): KitCompletionVerdict {
+  return KitCompletionVerdictSchema.parse({
+    schemaVersion: 1,
+    runId: "FEATURE-001",
+    acceptanceCriteriaHash: "c".repeat(64),
+    evidenceLedgerHash: "a".repeat(64),
+    codeStateHash: `sha256:${"d".repeat(64)}`,
+    verdict: "approved",
+    reason: "all tasks completed, journal verified, code state current",
+    computedAt: "2026-11-28T00:00:01.000Z",
+    ...overrides,
+  });
+}
+
+/** The Kit's verdict before anything was observed: every hash is the SHA-256 of empty input. */
+function refusedVerdict(verdict: "pending" | "rejected", reason: string): KitCompletionVerdict {
+  const unobserved = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+  return completionVerdict({
+    verdict,
+    reason,
+    acceptanceCriteriaHash: unobserved,
+    evidenceLedgerHash: unobserved,
+    codeStateHash: unobserved,
+  });
+}
+
+interface StubJournal {
+  exitCode: number;
+  valid?: boolean;
+  lastHash?: string;
+  eventCount?: number;
+  stderr?: string;
+  /** Default: approved for the asked run. `null` = the field is absent (a Kit older than 2.15.0). */
+  verdict?: unknown;
+}
+
 interface StubKitConfig {
   /** Queue of `next` answers (shifted per call); "unavailable" = kit-unavailable result. */
   nextQueue?: Array<Partial<KitNextAction> | "unavailable">;
@@ -97,7 +135,9 @@ interface StubKitConfig {
   /** The feature-level `verify` (evidence chain audit). */
   chainVerify?: { exitCode: number; stderr?: string };
   /** The `journal-verify` answer. */
-  journal?: { exitCode: number; valid?: boolean; lastHash?: string; eventCount?: number; stderr?: string };
+  journal?: StubJournal;
+  /** `journal-verify` answers in order, before `journal` (or the default) applies. */
+  journalQueue?: StubJournal[];
   /** The `work-route` answer (default: not a governed run). */
   workRoute?: Partial<KitOutcome>;
   /** `available()` (default true). */
@@ -140,6 +180,7 @@ function nextAction(overrides: Partial<KitNextAction> = {}): KitNextAction {
 function stubKit(config: StubKitConfig = {}): StubKit {
   const calls: KitCommand[] = [];
   const nextQueue = [...(config.nextQueue ?? [nextAction()])];
+  const journalQueue = [...(config.journalQueue ?? [])];
   const port: KitPort = {
     available: () => config.available ?? true,
     execute: async (command) => {
@@ -201,7 +242,9 @@ function stubKit(config: StubKitConfig = {}): StubKit {
           );
         }
         case "journal-verify": {
-          const journal = config.journal ?? { exitCode: 0, valid: true, lastHash: "a".repeat(64), eventCount: 3 };
+          const journal: StubJournal = journalQueue.shift() ??
+            config.journal ?? { exitCode: 0, valid: true, lastHash: "a".repeat(64), eventCount: 3 };
+          const verdict = journal.verdict === undefined ? completionVerdict({ runId: command.runId }) : journal.verdict;
           const parsed =
             journal.exitCode === 0 && journal.valid !== false
               ? {
@@ -209,6 +252,7 @@ function stubKit(config: StubKitConfig = {}): StubKit {
                   valid: true,
                   lastHash: journal.lastHash ?? "a".repeat(64),
                   eventCount: journal.eventCount ?? 3,
+                  ...(verdict !== null ? { completionVerdict: verdict } : {}),
                 }
               : null;
           return outcomeFrom(
@@ -522,6 +566,99 @@ describe("P6 PR 6.2 — KitMissionVerification gates", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+// ── The Kit completion verdict (ADR-0053 §3; D11) ───────────────────────────
+
+describe("NX-C — the journal gate passes only on the Kit's approved completion verdict", () => {
+  async function withService(
+    config: StubKitConfig,
+    check: (service: KitMissionVerification) => Promise<void>,
+  ): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), "nexum-kit-verdict-"));
+    try {
+      await check(kitService(stubKit(config), dir).service);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  async function journalGate(service: KitMissionVerification) {
+    const verdicts = await service.verify({ missionId: "ms_test", goal: "g", taskIds: ["TASK-001"] });
+    return verdicts.find((v) => v.gate === KIT_JOURNAL_GATE);
+  }
+
+  for (const { label, verdict, reason } of [
+    {
+      label: "a pending verdict fails with the Kit's reason",
+      verdict: refusedVerdict("pending", "tasks not completed: TASK-002"),
+      reason: "tasks not completed: TASK-002",
+    },
+    {
+      label: "a rejected verdict fails with the Kit's reason",
+      verdict: refusedVerdict("rejected", "no criteria lock for FEATURE-001"),
+      reason: "no criteria lock for FEATURE-001",
+    },
+    {
+      label: "an absent completionVerdict names the Kit as too old",
+      verdict: null,
+      reason: "kit_too_old_for_completion_verdict",
+    },
+    {
+      label: "a verdict with a malformed hash fails (Kit 2.14 put the Git HEAD in codeStateHash)",
+      verdict: { ...completionVerdict(), codeStateHash: "b".repeat(40) },
+      reason: "invalid_completion_verdict",
+    },
+    {
+      label: "a verdict for another run fails",
+      verdict: completionVerdict({ runId: "FEATURE-002" }),
+      reason: "run_id_mismatch",
+    },
+  ]) {
+    it(`verify: ${label}, without a T8 escalation`, async () => {
+      await withService({ journal: { exitCode: 0, verdict } }, async (service) => {
+        const gate = await journalGate(service);
+        expect(gate?.passed).toBe(false);
+        expect(gate?.summary).toContain(reason);
+        expect(gate?.escalate).toBeUndefined();
+        expect(service.hasAcceptedVerdict()).toBe(false);
+        expect(service.observedEvidence().map((e) => e.kind)).not.toContain("journal");
+      });
+    });
+  }
+
+  it("verify: a very long Kit reason stays inside the mission event summary limit", async () => {
+    const verdict = refusedVerdict("pending", "x".repeat(10_000));
+    await withService({ journal: { exitCode: 0, verdict } }, async (service) => {
+      expect((await journalGate(service))?.summary.length).toBeLessThan(2_000);
+    });
+  });
+
+  it("verify: an approved verdict passes and is what complete is compared with", async () => {
+    await withService({}, async (service) => {
+      expect((await service.decideCompletion()).allowed).toBe(false); // nothing accepted yet
+      expect((await journalGate(service))?.passed).toBe(true);
+      expect(service.hasAcceptedVerdict()).toBe(true);
+      expect(await service.decideCompletion()).toEqual({ allowed: true, reason: "ok" });
+      service.discardAcceptedVerdict();
+      expect((await service.decideCompletion()).allowed).toBe(false);
+    });
+  });
+
+  it("verify: unknown verdict fields from a newer Kit are ignored (R-13)", async () => {
+    await withService({ journal: { exitCode: 0, verdict: { ...completionVerdict(), later: 1 } } }, async (service) => {
+      expect((await journalGate(service))?.passed).toBe(true);
+    });
+  });
+
+  it("verify: a failing re-verify drops the verdict accepted before", async () => {
+    const pending = { exitCode: 0, verdict: refusedVerdict("pending", "tasks not completed: TASK-002") };
+    await withService({ journalQueue: [{ exitCode: 0 }, pending] }, async (service) => {
+      await journalGate(service);
+      await journalGate(service);
+      expect(service.hasAcceptedVerdict()).toBe(false);
+    });
   });
 });
 
@@ -1132,6 +1269,83 @@ describe("TK-04 — Kit-bound missions cannot complete around the Kit", () => {
       }
     });
   }
+});
+
+// ── NX-C: complete asks the Kit again and compares ──────────────────────────
+
+describe("NX-C — complete re-checks the Kit's verdict against what verify accepted", () => {
+  async function runToComplete(atComplete: StubJournal) {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-nxc-"));
+    try {
+      const kit = stubKit({ journalQueue: [{ exitCode: 0 }, atComplete] });
+      const { roles } = scriptedRoles([
+        decision({
+          decisionId: "cd_d1",
+          action: "delegate",
+          delegation: { goal: "implement TASK-001", requiredCapabilities: ["code-edit"] },
+          taskIds: ["TASK-001"],
+        }),
+        decision({ decisionId: "cd_v1", action: "verify", taskIds: ["TASK-001"] }),
+        decision({ decisionId: "cd_c1", action: "complete" }),
+      ]);
+      const coordinator = kitCoordinator(missionsDir, roles, kit);
+      const outcome = await coordinator.run(kitIntent());
+      return { outcome, kit, events: coordinator.journalEvents().map((e) => e.type) };
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
+  }
+
+  for (const { label, verdict, reason } of [
+    {
+      label: "a code change since verify",
+      verdict: completionVerdict({ codeStateHash: `sha256:${"9".repeat(64)}` }),
+      reason: "stale_evidence_after_code_change",
+    },
+    {
+      label: "a changed criteria hash",
+      verdict: completionVerdict({ acceptanceCriteriaHash: "9".repeat(64) }),
+      reason: "acceptance_criteria_tampered",
+    },
+    {
+      label: "a changed evidence ledger",
+      verdict: completionVerdict({ evidenceLedgerHash: "9".repeat(64) }),
+      reason: "evidence_reused_or_missing",
+    },
+    {
+      // Its hashes are the empty-input digest, which must not read as tampered criteria.
+      label: "a verdict that went back to pending",
+      verdict: refusedVerdict("pending", "tasks not completed: TASK-002"),
+      reason: "tasks not completed: TASK-002",
+    },
+  ]) {
+    it(`complete: ${label} refuses`, async () => {
+      const { outcome, events } = await runToComplete({ exitCode: 0, verdict });
+      expect(outcome.outcome).toBe("failed");
+      expect(outcome.state).toBe("failed");
+      expect(outcome.summary).toContain(reason);
+      expect(events).not.toContain("mission.completed");
+    });
+  }
+
+  it("complete: a stale code state names the .nexum/ git-ignore requirement", async () => {
+    const verdict = completionVerdict({ codeStateHash: `sha256:${"9".repeat(64)}` });
+    const { outcome } = await runToComplete({ exitCode: 0, verdict });
+    expect(outcome.summary).toContain("git-ignore .nexum/");
+  });
+
+  it("complete: a chain violation since verify aborts with the T8 escalation", async () => {
+    const { outcome, events } = await runToComplete({ exitCode: 1, stderr: "hash chain violated at event 4" });
+    expect(outcome.outcome).toBe("aborted");
+    expect(outcome.summary).toContain("human escalation");
+    expect(events[events.length - 1]).toBe("mission.aborted");
+  });
+
+  it("complete: approved on both sides completes, and the Kit was asked twice", async () => {
+    const { outcome, kit } = await runToComplete({ exitCode: 0 });
+    expect(outcome.outcome).toBe("completed");
+    expect(kit.calls.filter((c) => c.op === "journal-verify")).toHaveLength(2);
+  });
 });
 
 // ── Route gate: governed goals need a Kit binding before the mission starts ─

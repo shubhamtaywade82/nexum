@@ -6,14 +6,15 @@
  *      outcome `completed` while the lifecycle stayed where it was.
  *   2. A refused `verifying -> completed` transition still reported
  *      `completed`.
- *   3. A Kit-bound mission must have observed Kit journal-verify before it
- *      completes — checked BEFORE the transition, so a refused mission never
+ *   3. A Kit-bound mission needs the Kit completion gate's decision (NX-C)
+ *      before it completes — checked BEFORE the transition, so a refused mission never
  *      reads as completed in the lifecycle.
  *
  * Seam: `completeMission` (TK-03's one completion path).
  */
 import { describe, it, expect } from "@jest/globals";
 import { completeMission, type MissionCompletionDeps } from "../../src/orchestration/mission/mission-completion.js";
+import type { CompletionDecision } from "../../src/governance/kit-completion-gate.js";
 import type { MissionLifecycleState } from "../../src/orchestration/mission/mission-lifecycle.js";
 
 interface Probe {
@@ -24,14 +25,14 @@ interface Probe {
 
 function run(
   state: MissionLifecycleState,
-  extra: { kitBound?: boolean; kitJournalVerified?: boolean; transitionOk?: boolean } = {},
+  extra: { kitBound?: boolean; kitDecision?: CompletionDecision; transitionOk?: boolean } = {},
 ): Probe {
   const transitions: string[] = [];
   const failures: string[] = [];
   const deps: MissionCompletionDeps<{ summary: string; outcome: "completed" | "failed" }> = {
     state,
     kitBound: extra.kitBound ?? false,
-    kitJournalVerified: extra.kitJournalVerified ?? false,
+    kitDecision: extra.kitDecision ?? null,
     transition: (to) => {
       transitions.push(to);
       return extra.transitionOk ?? true;
@@ -71,15 +72,22 @@ describe("TK-04 completeMission refuses unproven completion", () => {
   });
 
   it("refuses a Kit-bound mission without journal-verify, before any transition", () => {
-    const p = run("verifying", { kitBound: true, kitJournalVerified: false });
+    const p = run("verifying", { kitBound: true });
     expect(p.outcome.outcome).toBe("failed");
     expect(p.outcome.summary).toContain("journal");
     expect(p.transitions).toEqual([]);
     expect(p.failures).toHaveLength(1);
   });
 
-  it("completes a Kit-bound mission once journal-verify was observed", () => {
-    const p = run("verifying", { kitBound: true, kitJournalVerified: true });
+  it("refuses a Kit-bound mission the gate refused, with the gate's reason", () => {
+    const p = run("verifying", { kitBound: true, kitDecision: { allowed: false, reason: "run_id_mismatch" } });
+    expect(p.outcome.outcome).toBe("failed");
+    expect(p.outcome.summary).toContain("run_id_mismatch");
+    expect(p.transitions).toEqual([]);
+  });
+
+  it("completes a Kit-bound mission once the gate allowed it", () => {
+    const p = run("verifying", { kitBound: true, kitDecision: { allowed: true, reason: "ok" } });
     expect(p.outcome.outcome).toBe("completed");
     expect(p.transitions).toEqual(["completed"]);
   });
