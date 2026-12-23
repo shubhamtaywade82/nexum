@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 3.0.0 (2026-12-23)
+
+Major release: breaking removals of DevAgent-era compatibility (Tier-1 `WorkspaceManager` methods, the `nexum migrate` command, `DEVAGENT_*` fallbacks) and the Kit governance gates (NX-B route gate, NX-C completion verdict gate; Kit-bound completion needs Kit 2.15.0 or later and a target repository that git-ignores `.nexum/`).
+
+### Security
+
+- Cleared 10 production `npm audit` advisories (9 high): the DevDocs ingester (`src/docs/ingest.ts`) now parses HTML with `htmlparser2` 12 and `domutils` 4 instead of `cheerio` (whose latest release still pulls vulnerable `domutils`, `parse5`, `css-what` and `css-select`), and `es-toolkit` is updated to 1.54.0.
 
 ### Removed
 

@@ -2,8 +2,8 @@
 
 ### Autonomous software engineering, from task to pull request.
 
-> **Status: Stable (2.0.0).** Nexum 2.0.0 is the first production stable
-> release (2026-11-22). The Tier 1 public API is covered by the semver
+> **Status: Stable (3.0.0).** Nexum 2.0.0 was the first production stable
+> release (2026-11-22); 3.0.0 (2026-12-23) is the current major. The Tier 1 public API is covered by the semver
 > stability guarantee — see [STABILITY.md](./STABILITY.md) for the tier
 > map. Known boundaries and incomplete subsystems (marketplace trust
 > model, plugin sandboxing, keychain/vault credential providers on some
