@@ -1,6 +1,6 @@
 # Nexum Security & Trust Model
 
-> **Status:** Production Stable (v2.0.0). This document describes what the code
+> **Status:** Production Stable (v3.0.0). This document describes what the code
 > actually enforces. Known gaps are listed in §12 — read
 > them before running Nexum on anything you cannot afford to lose.
 
@@ -334,4 +334,4 @@ See [STABILITY.md](./STABILITY.md) for API stability tiers.
 
 ---
 
-**Last updated:** 2026-11-22 · **Nexum version:** 2.0.0 (plus unreleased changes on this branch)
+**Last updated:** 2026-12-23 · **Nexum version:** 3.0.0 (plus unreleased changes on this branch)
