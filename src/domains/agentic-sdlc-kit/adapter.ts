@@ -52,7 +52,7 @@ export function isTaskId(value: string): value is TaskId {
 // ── Command union (SPEC §10.2, verbatim) ────────────────────────────────────
 
 /** TDD phase-machine actions — exactly what the Kit CLI accepts (verified surface). */
-export type SdlcKitPhase = "start" | "red" | "green" | "refactor" | "verify";
+export type SdlcKitPhase = "start" | "red" | "green" | "refactor" | "baseline" | "verify";
 
 export type SdlcKitCommand =
   | { op: "inspect"; path?: string }
@@ -81,7 +81,7 @@ export const SDLCKIT_OPS = [
 export type SdlcKitOp = (typeof SDLCKIT_OPS)[number];
 
 /** Phases that take a task id on the CLI (start/verify do not). */
-const TASK_PHASES: readonly SdlcKitPhase[] = ["red", "green", "refactor"];
+const TASK_PHASES: readonly SdlcKitPhase[] = ["red", "green", "refactor", "baseline"];
 
 // ── Failure vocabulary (SPEC §10.5) ─────────────────────────────────────────
 

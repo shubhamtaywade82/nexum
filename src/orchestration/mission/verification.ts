@@ -42,7 +42,7 @@ import type { VerificationPort } from "./mission-coordinator.js";
 // ── KitPort — consumer-side twin of the domains-plane adapter ───────────────
 
 /** TDD phases the coordinator may advance through the adapter (SPEC §10.2 subset). */
-export type KitPhase = "start" | "red" | "green" | "refactor" | "verify";
+export type KitPhase = "start" | "red" | "green" | "refactor" | "baseline" | "verify";
 
 /**
  * The command subset the mission plane consumes (SPEC §10.2): the phase
@@ -156,7 +156,7 @@ export function alignWithKitNext(input: KitAlignmentInput): KitAlignment {
     };
   }
 
-  // A phase requirement (red/green/refactor/start/verify for a task).
+  // A phase requirement (red/green/refactor/baseline/start/verify for a task).
   const requiredTask = next.taskId ?? "(unspecified task)";
   const requiredPhase = next.phase ?? requiredAction;
   const withinPlan = input.plannedTaskIds.includes(requiredTask);
@@ -193,12 +193,12 @@ export function alignWithKitNext(input: KitAlignmentInput): KitAlignment {
 // ── Kit evidence (SPEC §10.4) ───────────────────────────────────────────────
 
 /** Evidence kinds — each grounded in a specific adapter-observed Kit invocation. */
-export type KitEvidenceKind = "red" | "green" | "refactor" | "verify" | "journal";
+export type KitEvidenceKind = "red" | "green" | "refactor" | "baseline" | "verify" | "journal";
 
 export interface KitEvidence {
   kind: KitEvidenceKind;
   runId: string;
-  /** Task phase kinds only (red/green/refactor); run-wide kinds (verify/journal) omit it. */
+  /** Task phase kinds only (red/green/refactor/baseline); run-wide kinds (verify/journal) omit it. */
   taskId?: string;
   /** The Kit-observed verification outcome for the phase (from the Kit's own evidence records). */
   verificationStatus?: "passed" | "failed";
@@ -214,7 +214,7 @@ export interface KitEvidence {
 
 export const kitEvidenceSchema = z
   .object({
-    kind: z.enum(["red", "green", "refactor", "verify", "journal"]),
+    kind: z.enum(["red", "green", "refactor", "baseline", "verify", "journal"]),
     runId: z.string().min(1),
     taskId: z
       .string()
@@ -229,7 +229,7 @@ export const kitEvidenceSchema = z
   })
   .strict()
   .superRefine((e, ctx) => {
-    const taskScoped = e.kind === "red" || e.kind === "green" || e.kind === "refactor";
+    const taskScoped = e.kind === "red" || e.kind === "green" || e.kind === "refactor" || e.kind === "baseline";
     if (taskScoped && e.taskId === undefined) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["taskId"], message: `${e.kind} evidence is task-scoped` });
     }
@@ -254,7 +254,7 @@ export const kitEvidenceSchema = z
         message: "RED evidence requires an observed FAILING verification (SPEC §10.4) — never an agent claim",
       });
     }
-    if ((e.kind === "green" || e.kind === "refactor") && e.verificationStatus !== "passed") {
+    if ((e.kind === "green" || e.kind === "refactor" || e.kind === "baseline") && e.verificationStatus !== "passed") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["verificationStatus"],
@@ -263,7 +263,7 @@ export const kitEvidenceSchema = z
     }
   });
 
-/** Verify a red/green/refactor evidence record satisfies its phase invariant. */
+/** Verify a red/green/refactor/baseline evidence record satisfies its phase invariant. */
 export function evidenceSatisfiesPhase(evidence: KitEvidence): boolean {
   const parsed = kitEvidenceSchema.safeParse(evidence);
   if (!parsed.success) return false;
@@ -476,11 +476,11 @@ export class KitMissionVerification implements VerificationPort {
 
   /** Derive the phase evidence record from the Kit's FeatureRunState output. */
   private recordPhaseEvidence(
-    phase: "red" | "green" | "refactor" | "start" | "verify",
+    phase: "red" | "green" | "refactor" | "baseline" | "start" | "verify",
     taskId: string,
     outcome: KitOutcome,
   ): KitEvidence | null {
-    if (phase !== "red" && phase !== "green" && phase !== "refactor") return null;
+    if (phase !== "red" && phase !== "green" && phase !== "refactor" && phase !== "baseline") return null;
     const refs = this.persistRaw(`${phase}:${taskId}`, outcome);
     const observed = extractObservedStatus(outcome.parsed, taskId, phase);
     if (observed === null) return null;
@@ -525,7 +525,14 @@ export class KitMissionVerification implements VerificationPort {
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function isKitPhase(value: string): value is KitPhase {
-  return value === "start" || value === "red" || value === "green" || value === "refactor" || value === "verify";
+  return (
+    value === "start" ||
+    value === "red" ||
+    value === "green" ||
+    value === "refactor" ||
+    value === "baseline" ||
+    value === "verify"
+  );
 }
 
 /** The Kit's failure reason, in its own words, with the SPEC §10.5 mode attached. */
@@ -545,7 +552,7 @@ function kitFailureReason(outcome: KitOutcome, fallback: string): string {
 function extractObservedStatus(
   parsed: unknown,
   taskId: string,
-  phase: "red" | "green" | "refactor",
+  phase: "red" | "green" | "refactor" | "baseline",
 ): { status: "passed" | "failed"; command?: string[] } | null {
   if (parsed === null || typeof parsed !== "object") return null;
   const tasks = (parsed as { tasks?: Record<string, unknown> }).tasks;

@@ -204,6 +204,11 @@ describe("P6 PR 6.1 — SdlcKitAdapter (typed, allowlisted, fail-closed)", () =>
         expectedArgv: ["feature", "FEATURE-001", "refactor", "TASK-001", "--json", "--host", "nexum"],
       },
       {
+        label: "feature baseline (task id positional)",
+        command: { op: "feature-phase", featureId: "FEATURE-001", taskId: "TASK-001", phase: "baseline" },
+        expectedArgv: ["feature", "FEATURE-001", "baseline", "TASK-001", "--json", "--host", "nexum"],
+      },
+      {
         label: "feature verify (no task id on the CLI)",
         command: { op: "feature-phase", featureId: "FEATURE-001", taskId: "TASK-001", phase: "verify" },
         expectedArgv: ["feature", "FEATURE-001", "verify", "--json", "--host", "nexum"],
@@ -212,6 +217,11 @@ describe("P6 PR 6.1 — SdlcKitAdapter (typed, allowlisted, fail-closed)", () =>
         label: "fix red uses the fix command",
         command: { op: "fix-phase", fixId: "BUG-101", taskId: "TASK-002", phase: "red" },
         expectedArgv: ["fix", "BUG-101", "red", "TASK-002", "--json", "--host", "nexum"],
+      },
+      {
+        label: "fix baseline (task id positional)",
+        command: { op: "fix-phase", fixId: "BUG-101", taskId: "TASK-002", phase: "baseline" },
+        expectedArgv: ["fix", "BUG-101", "baseline", "TASK-002", "--json", "--host", "nexum"],
       },
       { label: "next", command: { op: "next" }, expectedArgv: ["next", "--json"] },
       {
