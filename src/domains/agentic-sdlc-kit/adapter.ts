@@ -30,6 +30,7 @@
  */
 
 import { executeKitCommand, resolveKitCliPath } from "../../tools/sdlc-tools.js";
+import { isWorkRoute, WORK_ROUTE_GOAL_REFUSAL, workRouteArgv } from "./work-route.js";
 
 // ── Branded ids (SPEC §10.2 — validated before spawn) ───────────────────────
 
@@ -63,7 +64,8 @@ export type SdlcKitCommand =
   | { op: "feature-phase"; featureId: FeatureId; taskId: TaskId; phase: SdlcKitPhase }
   | { op: "fix-phase"; fixId: FeatureId; taskId: TaskId; phase: SdlcKitPhase }
   | { op: "next" } // kit next --json
-  | { op: "journal-verify"; runId: FeatureId }; // kit journal <ID> --verify
+  | { op: "journal-verify"; runId: FeatureId } // kit journal <ID> --verify
+  | { op: "work-route"; goal: string }; // kit work route <goal> --json
 
 /** The closed op vocabulary — single source of truth for the allowlist. */
 export const SDLCKIT_OPS = [
@@ -76,6 +78,7 @@ export const SDLCKIT_OPS = [
   "fix-phase",
   "next",
   "journal-verify",
+  "work-route",
 ] as const;
 
 export type SdlcKitOp = (typeof SDLCKIT_OPS)[number];
@@ -205,7 +208,11 @@ export class SdlcKitAdapter {
   async execute<T = unknown>(command: SdlcKitCommand): Promise<SdlcKitResult<T>> {
     const argv = this.toArgv(command);
     if (argv === null) {
-      return this.refused(command, "command is not in the typed allowlist (SPEC §10.2)");
+      const isRoute = command?.op === "work-route";
+      return this.refused(
+        command,
+        isRoute ? WORK_ROUTE_GOAL_REFUSAL : "command is not in the typed allowlist (SPEC §10.2)",
+      );
     }
     if (!this.available()) {
       // SPEC §10.5 row 1: degraded + blocker; never silently proceed ungated.
@@ -325,6 +332,8 @@ export class SdlcKitAdapter {
       case "journal-verify":
         if (!isFeatureId(command.runId)) return null;
         return ["journal", command.runId, "--verify", "--json"];
+      case "work-route":
+        return workRouteArgv(command.goal);
       default:
         // Exhaustiveness + runtime deny-by-default: unknown op is refused.
         return null;
@@ -390,13 +399,14 @@ function requiresJson(op: SdlcKitOp): boolean {
 }
 
 /**
- * Fail-closed parse: JSON required. For `next` the required fields are checked
+ * Fail-closed parse: JSON required. For `next` and `work-route` the required fields are checked
  * (forwards-compatible: unknown fields ignored, R-13); other ops only need to
  * be well-formed JSON — content validation belongs to the mission plane.
  */
 function parseJsonOutput<T>(stdout: string, op: SdlcKitOp): T | null {
   const parsed = tryParseJson<T>(stdout);
   if (parsed === null) return null;
+  if (op === "work-route" && !isWorkRoute(parsed)) return null;
   if (op === "next") {
     const required = parsed as { requiredAction?: unknown };
     if (typeof required.requiredAction !== "string" || required.requiredAction.length === 0) {

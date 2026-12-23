@@ -26,7 +26,24 @@ import {
 import { MissionJournal } from "../../src/orchestration/mission/mission-coordinator.js";
 import type { MissionEvent } from "../../src/orchestration/mission/events.js";
 import { resolveEnabledProfiles } from "../../src/orchestration/mission/mission-policy.js";
+import type { KitPort } from "../../src/orchestration/mission/verification.js";
 import { runMissionCli } from "../../src/cli/mission-cli.js";
+
+/** Answers every route as ungoverned, so no test spawns a real Kit. */
+const kitPort: KitPort = {
+  available: () => true,
+  execute: async () => ({
+    ok: true,
+    exitCode: 0,
+    parsed: { schemaVersion: 1, governedRun: null },
+    stdout: "",
+    stderr: "",
+    timedOut: false,
+    failure: null,
+    blocker: null,
+    evidence: [],
+  }),
+};
 
 const ORIGINAL_AUTONOMY = process.env.NEXUM_MISSION_AUTONOMY;
 afterEach(() => {
@@ -57,6 +74,7 @@ describe("P8 — autonomy profile gating (SPEC §9 who enables)", () => {
       delete process.env.NEXUM_MISSION_AUTONOMY;
       const code = await runMissionCli(["start", "1. multi\n2. step\n3. goal", "--autonomy", "controlled-autonomous"], {
         cwd,
+        kitPort,
       });
       expect(code).toBe(1);
       // nothing was created (the missions dir may not even exist)
@@ -72,6 +90,7 @@ describe("P8 — autonomy profile gating (SPEC §9 who enables)", () => {
       process.env.NEXUM_MISSION_AUTONOMY = "controlled";
       const code = await runMissionCli(["start", "1. multi\n2. step\n3. goal", "--autonomy", "controlled-autonomous"], {
         cwd,
+        kitPort,
       });
       expect(code).toBe(0);
       expect(readdirSync(join(cwd, ".nexum", "missions"))).toHaveLength(1);
@@ -84,7 +103,10 @@ describe("P8 — autonomy profile gating (SPEC §9 who enables)", () => {
     const cwd = mkdtempSync(join(tmpdir(), "nexum-p8-cli-"));
     try {
       process.env.NEXUM_MISSION_AUTONOMY = "research";
-      const code = await runMissionCli(["start", "1. multi\n2. step\n3. goal", "--autonomy", "research"], { cwd });
+      const code = await runMissionCli(["start", "1. multi\n2. step\n3. goal", "--autonomy", "research"], {
+        cwd,
+        kitPort,
+      });
       expect(code).toBe(1);
       expect(existsSync(join(cwd, ".nexum", "missions"))).toBe(false);
     } finally {
@@ -98,7 +120,7 @@ describe("P8 — autonomy profile gating (SPEC §9 who enables)", () => {
       process.env.NEXUM_MISSION_AUTONOMY = "research";
       const code = await runMissionCli(
         ["start", "1. multi\n2. step\n3. goal", "--autonomy", "research", "--worktree", join(cwd, "wt")],
-        { cwd },
+        { cwd, kitPort },
       );
       expect(code).toBe(0);
       expect(readdirSync(join(cwd, ".nexum", "missions"))).toHaveLength(1);
@@ -112,6 +134,7 @@ describe("P8 — autonomy profile gating (SPEC §9 who enables)", () => {
     try {
       const code = await runMissionCli(["start", "1. multi\n2. step\n3. goal", "--class", "bug-investigation"], {
         cwd,
+        kitPort,
       });
       expect(code).toBe(0);
       const missionId = readdirSync(join(cwd, ".nexum", "missions"))[0];

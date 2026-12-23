@@ -1006,7 +1006,8 @@ export type SdlcKitCommand =
   | { op: "fix-phase"; fixId: FeatureId; taskId: TaskId;
       phase: "start" | "red" | "green" | "refactor" | "verify" }
   | { op: "next" }                       // kit next --json
-  | { op: "journal-verify"; runId: FeatureId };  // kit journal <ID> --verify
+  | { op: "journal-verify"; runId: FeatureId }   // kit journal <ID> --verify
+  | { op: "work-route"; goal: string };  // kit work route <goal> --json
 
 export type FeatureId = string & { __brand: "FeatureId" };  // ^[A-Z0-9][A-Z0-9-]*$
 export type TaskId = string & { __brand: "TaskId" };        // ^TASK-[0-9]{3,}$
@@ -1089,7 +1090,9 @@ Evidence lands in the artifact store as `verification-evidence` and feeds
 | Phase invariant violation (Kit refuses) | non-zero exit + stderr | Surface as blocker + `commander.decision.rejected`; Predictor reassesses; no auto-bypass attempts (bounded retries) |
 | Journal tamper indication | `journal-verify` failure | Mission `aborted`, human escalation, incident record (THREAT-MODEL.md T8) |
 | Kit CLI version drift (unknown fields in `kit next --json`) | schema validation | Ignore unknown fields (forwards-compatible), log; fail only on missing required fields |
-| Adapter itself unavailable in a non-Kit mission | — | No effect; the adapter is only mounted when `requireKitWorkflow` or a Kit feature/fix id is bound |
+| Unbound goal the Kit routes as a governed `feature`/`fix` | `kit work route` at mission start | Mission `aborted`; the reason names `kit feature\|fix <ID> start` and the `--kit` binding to use |
+| `kit work route` fails while the Kit is available | non-zero exit / invalid answer | Mission `aborted` with `kit work route failed: <reason>` |
+| Adapter itself unavailable in a non-Kit mission | — | No effect; the goal is not routed and the mission proceeds |
 
 ### 10.6 Relationship to existing `sdlc-tools.ts` tools
 
