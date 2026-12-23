@@ -142,6 +142,11 @@ interface StubKitConfig {
   workRoute?: Partial<KitOutcome>;
   /** `available()` (default true). */
   available?: boolean;
+  /**
+   * Model the real Kit: `next` appends `next.offered` when the offer differs from the last one
+   * recorded, which moves the journal tail and so the verdict's evidenceLedgerHash.
+   */
+  nextRecordsOffers?: boolean;
 }
 
 interface StubKit {
@@ -181,6 +186,8 @@ function stubKit(config: StubKitConfig = {}): StubKit {
   const calls: KitCommand[] = [];
   const nextQueue = [...(config.nextQueue ?? [nextAction()])];
   const journalQueue = [...(config.journalQueue ?? [])];
+  let journalTail = 0;
+  let lastOffer: string | undefined;
   const port: KitPort = {
     available: () => config.available ?? true,
     execute: async (command) => {
@@ -188,6 +195,11 @@ function stubKit(config: StubKitConfig = {}): StubKit {
       switch (command.op) {
         case "next": {
           const answer = nextQueue.shift() ?? nextAction();
+          if (config.nextRecordsOffers === true && answer !== "unavailable") {
+            const offer = answer.requiredAction ?? "run.completed";
+            if (offer !== lastOffer) journalTail += 1;
+            lastOffer = offer;
+          }
           if (answer === "unavailable") {
             return outcomeFrom(
               {
@@ -244,7 +256,14 @@ function stubKit(config: StubKitConfig = {}): StubKit {
         case "journal-verify": {
           const journal: StubJournal = journalQueue.shift() ??
             config.journal ?? { exitCode: 0, valid: true, lastHash: "a".repeat(64), eventCount: 3 };
-          const verdict = journal.verdict === undefined ? completionVerdict({ runId: command.runId }) : journal.verdict;
+          const tailHash = config.nextRecordsOffers === true ? String(journalTail % 10).repeat(64) : undefined;
+          const verdict =
+            journal.verdict === undefined
+              ? completionVerdict({
+                  runId: command.runId,
+                  ...(tailHash !== undefined ? { evidenceLedgerHash: tailHash } : {}),
+                })
+              : journal.verdict;
           const parsed =
             journal.exitCode === 0 && journal.valid !== false
               ? {
@@ -1339,6 +1358,28 @@ describe("NX-C — complete re-checks the Kit's verdict against what verify acce
     expect(outcome.outcome).toBe("aborted");
     expect(outcome.summary).toContain("human escalation");
     expect(events[events.length - 1]).toBe("mission.aborted");
+  });
+
+  it("complete: the run.completed offer that kit next records during verify does not refuse completion", async () => {
+    const missionsDir = mkdtempSync(join(tmpdir(), "nexum-nxc-"));
+    try {
+      const kit = stubKit({ nextRecordsOffers: true, nextQueue: [nextAction({ requiredAction: "task.red" })] });
+      const { roles } = scriptedRoles([
+        decision({
+          decisionId: "cd_d1",
+          action: "delegate",
+          delegation: { goal: "implement TASK-001", requiredCapabilities: ["code-edit"] },
+          taskIds: ["TASK-001"],
+        }),
+        decision({ decisionId: "cd_v1", action: "verify", taskIds: ["TASK-001"] }),
+        decision({ decisionId: "cd_c1", action: "complete" }),
+      ]);
+      const outcome = await kitCoordinator(missionsDir, roles, kit).run(kitIntent());
+      expect(outcome.summary).not.toContain("evidence_reused_or_missing");
+      expect(outcome.outcome).toBe("completed");
+    } finally {
+      rmSync(missionsDir, { recursive: true, force: true });
+    }
   });
 
   it("complete: approved on both sides completes, and the Kit was asked twice", async () => {

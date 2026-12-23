@@ -436,14 +436,17 @@ export class KitMissionVerification implements VerificationPort {
       evidenceRefs: chainRefs,
     });
 
+    // Asked before the journal gate: `kit next` appends `next.offered` when the offer is new, which
+    // moves the journal tail. Reading the tail first would make complete refuse every mission.
+    const next = await this.opts.port.execute({ op: "next" });
+    const nextRefs = this.persistRaw("next", next);
+
     // 2. Journal + the Kit's completion verdict — required for
     //    mission.completed on Kit-bound missions (SPEC §10.4).
     verdicts.push(await this.verifyJournalGate());
 
     // 3. Next-alignment: the Kit's authoritative requirement at gate time is
     //    run.completed — anything else means the workflow is not done.
-    const next = await this.opts.port.execute({ op: "next" });
-    const nextRefs = this.persistRaw("next", next);
     const nextAction = next.ok && next.parsed !== null ? (next.parsed as KitNextAction) : null;
     const alignment = alignWithKitNext({
       plannedTaskIds: input.taskIds,

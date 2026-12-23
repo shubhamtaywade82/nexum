@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Kit-bound missions no longer fail at `complete` with `evidence_reused_or_missing`. `verify` read the Kit journal tail before calling `kit next`, which records a new `next.offered` event, so the evidence hash always moved before `complete` compared it. `next` is now asked first.
+
 ## 3.0.0 (2026-12-23)
 
 Major release: breaking removals of DevAgent-era compatibility (Tier-1 `WorkspaceManager` methods, the `nexum migrate` command, `DEVAGENT_*` fallbacks) and the Kit governance gates (NX-B route gate, NX-C completion verdict gate; Kit-bound completion needs Kit 2.15.0 or later and a target repository that git-ignores `.nexum/`).
