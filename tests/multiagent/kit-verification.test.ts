@@ -56,7 +56,11 @@ import {
 // ── stub Kit (the injected port — scripted responses per op) ────────────────
 
 /** FeatureRunState payload, exactly the Kit's schema v2 shape (task records). */
-function featureRunState(taskId: string, phase: "red" | "green" | "refactor", status: "passed" | "failed"): unknown {
+function featureRunState(
+  taskId: string,
+  phase: "red" | "green" | "refactor" | "baseline",
+  status: "passed" | "failed",
+): unknown {
   return {
     schemaVersion: 2,
     featureId: "FEATURE-001",
@@ -530,6 +534,30 @@ describe("P6 PR 6.2 — advanceRequiredPhase follows the Kit's requiredAction", 
       expect(advanced.advanced?.verificationStatus).toBe("failed"); // observed FAILING — SPEC §10.4
       // the port received exactly the Kit-dictated phase op
       expect(kit.calls[1]).toEqual({ op: "feature-phase", featureId: "FEATURE-001", taskId: "TASK-001", phase: "red" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("should advance a task.baseline requirement from kit next", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nexum-kit-adv-"));
+    try {
+      const kit = stubKit({
+        nextQueue: [{ requiredAction: "task.baseline", taskId: "TASK-001", phase: "baseline" }],
+        phases: { "baseline:TASK-001": { exitCode: 0, observed: "passed" } },
+      });
+      const { service } = kitService(kit, dir);
+      const advanced = await service.advanceRequiredPhase(["TASK-001", "TASK-002"]);
+      expect(advanced.ok).toBe(true);
+      expect(advanced.advanced?.kind).toBe("baseline");
+      expect(advanced.advanced?.taskId).toBe("TASK-001");
+      expect(advanced.advanced?.verificationStatus).toBe("passed");
+      expect(kit.calls[1]).toEqual({
+        op: "feature-phase",
+        featureId: "FEATURE-001",
+        taskId: "TASK-001",
+        phase: "baseline",
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
