@@ -20,6 +20,8 @@ Nexum-managed workspace.
   Kit workflow — the form is `--kit fix:<BUG-ID>` or `--kit feature:<FEATURE-ID>`).
   Without `--kit`, an available Kit (2.13.0 or later) routes the goal first:
   a governed feature or fix, or a failed route, is refused with exit code 1.
+  A Kit-bound mission needs Kit 2.15.0 or later to complete, and `.nexum/`
+  must be git-ignored in the repository.
   The complexity gate decides trio vs single-agent.
 - Watch: `nexum mission status <id>` — state, phase (mapped to the existing
   mission phase labels), budget consumption, blockers.

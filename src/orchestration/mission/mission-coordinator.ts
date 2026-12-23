@@ -58,7 +58,7 @@ import {
 } from "./report-artifacts.js";
 import { MissionBudgetLedger, MissionLoopGuard } from "./mission-budget.js";
 import { MissionLifecycle, type MissionCheckpoint, type MissionLifecycleState } from "./mission-lifecycle.js";
-import { KIT_JOURNAL_GATE, KitMissionVerification, type KitOutcome, type KitPort } from "./verification.js";
+import { KitMissionVerification, type KitOutcome, type KitPort } from "./verification.js";
 import { KIT_BINDING_REQUIRED, kitRouteRefusal } from "./kit-route-gate.js";
 import { completeMission } from "./mission-completion.js";
 import { createMissionState } from "../../runtime/mission-derive.js";
@@ -176,7 +176,7 @@ export interface DecisionValidationContext {
   childrenInFlight: number;
   /** Total children started so far (envelope maxChildren check). */
   childrenStarted: number;
-  /** Kit journal verification observed (required for completion when bound). */
+  /** The Kit approved completion at the last verify (required for completion when bound). */
   kitJournalVerified: boolean;
 }
 
@@ -664,8 +664,6 @@ interface CoordinatorRunState {
   retriesByTask: Record<string, number>;
   childrenInFlight: number;
   childrenStarted: number;
-  /** Kit journal verification observed (required for completion when bound, SPEC §10.4). */
-  kitJournalVerified: boolean;
   lastRejection?: { reason: string; gate: string };
 }
 
@@ -702,7 +700,6 @@ export class MissionCoordinator {
       retriesByTask: {},
       childrenInFlight: 0,
       childrenStarted: 0,
-      kitJournalVerified: false,
     };
   }
 
@@ -1029,7 +1026,7 @@ export class MissionCoordinator {
           // TK-04: verification judges the work done so far. New work makes every earlier verdict stale,
           // so `complete` needs a verify (and, Kit-bound, a journal-verify) after the last delegation.
           this.cycle.verificationVerdicts = [];
-          this.cycle.kitJournalVerified = false;
+          this.kitVerification?.discardAcceptedVerdict();
           this.emit({
             type: "mission.delegation",
             missionId: this.missionId,
@@ -1094,11 +1091,6 @@ export class MissionCoordinator {
           let escalation: string | null = null;
           for (const verdict of verdicts) {
             this.cycle.verificationVerdicts.push({ gate: verdict.gate, passed: verdict.passed });
-            if (verdict.gate === KIT_JOURNAL_GATE && verdict.passed) {
-              // the completion gate reads this (SPEC §10.4: journal-verify
-              // required for mission.completed on Kit-bound missions)
-              this.cycle.kitJournalVerified = true;
-            }
             if (verdict.escalate) escalation = verdict.escalate;
             this.emit({
               type: "mission.verification",
@@ -1108,27 +1100,11 @@ export class MissionCoordinator {
               evidenceRefs: verdict.evidenceRefs,
             });
           }
-          if (escalation !== null) {
-            // T8 stop-the-line: journal tamper — the mission aborts with a
-            // human escalation; the journal itself is the incident record.
-            this.lifecycle.abort(`verification escalation: ${escalation}`);
-            return this.finish(`mission aborted — ${escalation}`, "aborted");
-          }
+          if (escalation !== null) return this.abortEscalated(escalation);
           continue;
         }
         case "complete": {
-          // TK-03: the single completion path (the Kit gate, TK-04, guards it).
-          return completeMission({
-            state: this.lifecycle.state,
-            kitBound: kitBinding !== null || this.kitVerification !== undefined || this.policy.requireKitWorkflow,
-            kitJournalVerified: this.cycle.kitJournalVerified,
-            transition: (to, reason) => this.transition(to, reason),
-            fail: (reason) => {
-              this.fail(reason);
-              return this.finish(reason, "failed");
-            },
-            finish: (summary, outcome) => this.finish(summary, outcome),
-          });
+          return this.completeThroughKitGate(kitBinding !== null);
         }
         case "abort": {
           // An accepted commander abort: deterministic termination from any
@@ -1191,6 +1167,32 @@ export class MissionCoordinator {
 
   // ── internals ─────────────────────────────────────────────────────────────
 
+  /** TK-03: the single completion path; a Kit-bound mission first asks the Kit gate again (TK-04). */
+  private async completeThroughKitGate(hasBinding: boolean): Promise<MissionOutcome> {
+    const kitDecision = (await this.kitVerification?.decideCompletion()) ?? null;
+    if (kitDecision?.escalate !== undefined) return this.abortEscalated(kitDecision.escalate);
+    return completeMission({
+      state: this.lifecycle.state,
+      kitBound: hasBinding || this.kitVerification !== undefined || this.policy.requireKitWorkflow,
+      kitDecision,
+      transition: (to, reason) => this.transition(to, reason),
+      fail: (reason) => {
+        this.fail(reason);
+        return this.finish(reason, "failed");
+      },
+      finish: (summary, outcome) => this.finish(summary, outcome),
+    });
+  }
+
+  /**
+   * T8 stop-the-line: journal tamper — the mission aborts with a human
+   * escalation; the journal itself is the incident record.
+   */
+  private abortEscalated(escalation: string): MissionOutcome {
+    this.lifecycle.abort(`verification escalation: ${escalation}`);
+    return this.finish(`mission aborted — ${escalation}`, "aborted");
+  }
+
   /** Record one bounded delegated child (role turn or worker); false when the cap is hit. */
   private beginChild(): boolean {
     const child = this.ledger.recordChild();
@@ -1233,7 +1235,7 @@ export class MissionCoordinator {
       retriesByTask: this.cycle.retriesByTask,
       childrenInFlight: this.cycle.childrenInFlight,
       childrenStarted: this.cycle.childrenStarted,
-      kitJournalVerified: this.cycle.kitJournalVerified,
+      kitJournalVerified: this.kitVerification?.hasAcceptedVerdict() ?? false,
     };
   }
 
