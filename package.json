@@ -98,7 +98,7 @@
     "@agentic-sdlc-kit/contracts": "^2.15.0",
     "@modelcontextprotocol/client": "^2.4.0",
     "@nemesis-oss/ollama-sdk": "^1.31.0",
-    "@nemesis-oss/termina-core": "^0.1.0",
+    "@nemesis-oss/termina-core": "0.3.0",
     "@openuidev/lang-core": "^0.3.0",
     "better-sqlite3": "^12.11.1",
     "boxen": "^8.0.1",
