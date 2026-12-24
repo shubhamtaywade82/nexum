@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.0.1 (2026-12-24)
+
+Patch release: Kit-bound missions complete again (a 3.0.0 regression), and the Docker shell sandbox mounts `.ai-kit/` read-only.
 
 ### Security
 
