@@ -1,6 +1,6 @@
 # Nexum API Stability Tiers
 
-> **Status: Stable (2.0.0).** Tier 1 exports are covered by the semver
+> **Status: Stable (3.0.1).** Tier 1 exports are covered by the semver
 > stability guarantee as of the 2.0.0 stable release (2026-11-22). Tier 2
 > remains Experimental and Tier 3 Internal. Consumers should read this
 > document as the contract map: what is safe to depend on in production,
@@ -148,7 +148,7 @@ announced with a "Breaking change" note and a migration guide.
 
 For production use:
 
-1. Pin the exact version (`"dependencies": { "@nemesis-oss/nexum": "2.0.0" }`).
+1. Pin the exact version (`"dependencies": { "@nemesis-oss/nexum": "3.0.1" }`).
 2. Only import from Tier 1 (Stable).
 3. Subscribe to the changelog for Experimental → Stable promotions.
 4. If you need an Experimental export, file an issue requesting promotion
@@ -156,7 +156,7 @@ For production use:
 
 For early adoption / contribution:
 
-1. Pin to a minor version (`"@nemesis-oss/nexum": "~2.0.0"`).
+1. Pin to a minor version (`"@nemesis-oss/nexum": "~3.0.0"`).
 2. Feel free to import from Tier 2 (Experimental).
 3. Report breakage in issues — we'll either fix or document the migration.
 

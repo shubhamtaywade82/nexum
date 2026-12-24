@@ -39,6 +39,7 @@ import {
   type PredictionReportRef,
 } from "../../src/orchestration/mission/events.js";
 import { missionCrumb } from "../../src/runtime/mission-derive.js";
+import type { KitPort } from "../../src/orchestration/mission/verification.js";
 import { runMissionCli } from "../../src/cli/mission-cli.js";
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -337,6 +338,22 @@ describe("mission coordinator end-to-end (SPEC §11)", () => {
 
 // ── The CLI surface (SPEC §14; deterministic management only) ─────────────
 
+/** Answers every route as ungoverned, so no test spawns a real Kit. */
+const kitPort: KitPort = {
+  available: () => true,
+  execute: async () => ({
+    ok: true,
+    exitCode: 0,
+    parsed: { schemaVersion: 1, governedRun: null },
+    stdout: "",
+    stderr: "",
+    timedOut: false,
+    failure: null,
+    blocker: null,
+    evidence: [],
+  }),
+};
+
 describe("nexum mission CLI (SPEC §14)", () => {
   function tempWorkspace(): string {
     return mkdtempSync(join(tmpdir(), "nexum-mission-cli-"));
@@ -344,7 +361,7 @@ describe("nexum mission CLI (SPEC §14)", () => {
 
   it("start records + gates a mission (multi-step activates the trio path)", async () => {
     const cwd = tempWorkspace();
-    const code = await runMissionCli(["start", MULTI_STEP_GOAL], { cwd });
+    const code = await runMissionCli(["start", MULTI_STEP_GOAL], { cwd, kitPort });
     expect(code).toBe(0);
     // mission state persisted under <cwd>/.nexum/missions
     const missions = readdirSync(join(cwd, ".nexum", "missions"));
@@ -353,13 +370,28 @@ describe("nexum mission CLI (SPEC §14)", () => {
 
   it("start with a trivial goal records the single-agent fallback (INV-13)", async () => {
     const cwd = tempWorkspace();
-    const code = await runMissionCli(["start", SIMPLE_GOAL], { cwd });
+    const code = await runMissionCli(["start", SIMPLE_GOAL], { cwd, kitPort });
     expect(code).toBe(0);
+  });
+
+  it("start exits 1 for a goal the Kit routes as a governed run", async () => {
+    const cwd = tempWorkspace();
+    const governedFix: KitPort = {
+      ...kitPort,
+      execute: async (command) => ({
+        ...(await kitPort.execute(command)),
+        parsed: { schemaVersion: 1, governedRun: "fix" },
+      }),
+    };
+    expect(await runMissionCli(["start", SIMPLE_GOAL], { cwd, kitPort: governedFix })).toBe(1);
+    const [missionId] = readdirSync(join(cwd, ".nexum", "missions"));
+    const checkpoint = readFileSync(join(cwd, ".nexum", "missions", missionId, "checkpoint.json"), "utf8");
+    expect((JSON.parse(checkpoint) as { state: string }).state).toBe("aborted");
   });
 
   it("status and audit report the recorded state deterministically", async () => {
     const cwd = tempWorkspace();
-    await runMissionCli(["start", MULTI_STEP_GOAL], { cwd });
+    await runMissionCli(["start", MULTI_STEP_GOAL], { cwd, kitPort });
     const missionId = readdirSync(join(cwd, ".nexum", "missions"))[0];
 
     expect(await runMissionCli(["status", missionId], { cwd })).toBe(0);
@@ -368,7 +400,7 @@ describe("nexum mission CLI (SPEC §14)", () => {
 
   it("cancel terminates an active mission; a second cancel is the I7 no-op", async () => {
     const cwd = tempWorkspace();
-    await runMissionCli(["start", MULTI_STEP_GOAL], { cwd });
+    await runMissionCli(["start", MULTI_STEP_GOAL], { cwd, kitPort });
     const missionId = readdirSync(join(cwd, ".nexum", "missions"))[0];
 
     expect(await runMissionCli(["cancel", missionId, "user changed mind"], { cwd })).toBe(0);

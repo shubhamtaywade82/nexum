@@ -19,7 +19,8 @@
  *      verification outcome, persisted as `verification-evidence` artifacts.
  *   4. `KitMissionVerification` — the `VerificationPort` implementation for
  *      Kit-bound missions: evidence-chain gate (the Kit's own audit), the
- *      hash-chained journal gate (required for `mission.completed`), the
+ *      hash-chained journal + Kit completion verdict gate (required for
+ *      `mission.completed`, re-asked at `complete`), the
  *      next-alignment gate, and T8 journal-tamper escalation (mission aborts,
  *      human escalation, the journal is the incident record).
  *
@@ -38,15 +39,24 @@ import { z } from "zod";
 import type { EvidenceRef } from "./events.js";
 import { buildReportArtifact, ReportArtifactStore } from "./report-artifacts.js";
 import type { VerificationPort } from "./mission-coordinator.js";
+import { KIT_NOT_VERIFIED } from "./mission-completion.js";
+import {
+  completeKitGovernedTask,
+  gateStateFrom,
+  readApprovedVerdict,
+  type CompletionDecision,
+  type GateState,
+  type VerdictReading,
+} from "../../governance/kit-completion-gate.js";
 
 // ── KitPort — consumer-side twin of the domains-plane adapter ───────────────
 
 /** TDD phases the coordinator may advance through the adapter (SPEC §10.2 subset). */
-export type KitPhase = "start" | "red" | "green" | "refactor" | "verify";
+export type KitPhase = "start" | "red" | "green" | "refactor" | "baseline" | "verify";
 
 /**
  * The command subset the mission plane consumes (SPEC §10.2): the phase
- * machine, the `next` protocol and the journal audit. `inspect`/`doctor`/
+ * machine, the `next` protocol, the journal audit and goal routing. `inspect`/`doctor`/
  * `validate-spec`/`validate-plan`/`verify` remain agent-facing tools
  * (`sdlc_*`) — they are deliberately NOT part of the coordinator surface.
  */
@@ -54,7 +64,8 @@ export type KitCommand =
   | { op: "feature-phase"; featureId: string; taskId: string; phase: KitPhase }
   | { op: "fix-phase"; fixId: string; taskId: string; phase: KitPhase }
   | { op: "next" }
-  | { op: "journal-verify"; runId: string };
+  | { op: "journal-verify"; runId: string }
+  | { op: "work-route"; goal: string };
 
 /** Structural twin of the adapter's SdlcKitResult (sync-tested). */
 export interface KitOutcome {
@@ -156,7 +167,7 @@ export function alignWithKitNext(input: KitAlignmentInput): KitAlignment {
     };
   }
 
-  // A phase requirement (red/green/refactor/start/verify for a task).
+  // A phase requirement (red/green/refactor/baseline/start/verify for a task).
   const requiredTask = next.taskId ?? "(unspecified task)";
   const requiredPhase = next.phase ?? requiredAction;
   const withinPlan = input.plannedTaskIds.includes(requiredTask);
@@ -193,12 +204,12 @@ export function alignWithKitNext(input: KitAlignmentInput): KitAlignment {
 // ── Kit evidence (SPEC §10.4) ───────────────────────────────────────────────
 
 /** Evidence kinds — each grounded in a specific adapter-observed Kit invocation. */
-export type KitEvidenceKind = "red" | "green" | "refactor" | "verify" | "journal";
+export type KitEvidenceKind = "red" | "green" | "refactor" | "baseline" | "verify" | "journal";
 
 export interface KitEvidence {
   kind: KitEvidenceKind;
   runId: string;
-  /** Task phase kinds only (red/green/refactor); run-wide kinds (verify/journal) omit it. */
+  /** Task phase kinds only (red/green/refactor/baseline); run-wide kinds (verify/journal) omit it. */
   taskId?: string;
   /** The Kit-observed verification outcome for the phase (from the Kit's own evidence records). */
   verificationStatus?: "passed" | "failed";
@@ -214,7 +225,7 @@ export interface KitEvidence {
 
 export const kitEvidenceSchema = z
   .object({
-    kind: z.enum(["red", "green", "refactor", "verify", "journal"]),
+    kind: z.enum(["red", "green", "refactor", "baseline", "verify", "journal"]),
     runId: z.string().min(1),
     taskId: z
       .string()
@@ -229,7 +240,7 @@ export const kitEvidenceSchema = z
   })
   .strict()
   .superRefine((e, ctx) => {
-    const taskScoped = e.kind === "red" || e.kind === "green" || e.kind === "refactor";
+    const taskScoped = e.kind === "red" || e.kind === "green" || e.kind === "refactor" || e.kind === "baseline";
     if (taskScoped && e.taskId === undefined) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["taskId"], message: `${e.kind} evidence is task-scoped` });
     }
@@ -254,7 +265,7 @@ export const kitEvidenceSchema = z
         message: "RED evidence requires an observed FAILING verification (SPEC §10.4) — never an agent claim",
       });
     }
-    if ((e.kind === "green" || e.kind === "refactor") && e.verificationStatus !== "passed") {
+    if ((e.kind === "green" || e.kind === "refactor" || e.kind === "baseline") && e.verificationStatus !== "passed") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["verificationStatus"],
@@ -263,7 +274,7 @@ export const kitEvidenceSchema = z
     }
   });
 
-/** Verify a red/green/refactor evidence record satisfies its phase invariant. */
+/** Verify a red/green/refactor/baseline evidence record satisfies its phase invariant. */
 export function evidenceSatisfiesPhase(evidence: KitEvidence): boolean {
   const parsed = kitEvidenceSchema.safeParse(evidence);
   if (!parsed.success) return false;
@@ -304,6 +315,14 @@ export interface KitMissionVerificationOptions {
   now?: () => string;
 }
 
+/** One journal-verify call: its raw outcome, and the approved verdict or the reason there is none. */
+interface JournalReading {
+  outcome: KitOutcome;
+  evidenceRefs: EvidenceRef[];
+  reading: VerdictReading;
+  escalate?: string;
+}
+
 /** The observed outcome of advancing one TDD phase through the adapter. */
 export type PhaseAdvance =
   | { ok: true; advanced: KitEvidence | null; alignment: KitAlignment }
@@ -319,6 +338,8 @@ export class KitMissionVerification implements VerificationPort {
   private readonly opts: KitMissionVerificationOptions;
   /** Evidence observed so far, in observation order (append-only). */
   private readonly evidence: KitEvidence[] = [];
+  /** What the Kit approved at the last verify; null = nothing approved for the current work. */
+  private acceptedState: GateState | null = null;
 
   constructor(opts: KitMissionVerificationOptions) {
     this.opts = opts;
@@ -415,41 +436,17 @@ export class KitMissionVerification implements VerificationPort {
       evidenceRefs: chainRefs,
     });
 
-    // 2. Journal: hash-chained verification — required for mission.completed
-    //    on Kit-bound missions (SPEC §10.4). A chain violation is T8.
-    const journal = await this.opts.port.execute({ op: "journal-verify", runId: this.opts.binding.id });
-    const journalRefs = this.persistRaw("journal-verify", journal);
-    const journalParsed = journal.parsed as { valid?: unknown; lastHash?: unknown; eventCount?: unknown } | null;
-    const journalOk = journal.ok && journalParsed !== null && journalParsed.valid === true;
-    if (journalOk) {
-      this.evidence.push({
-        kind: "journal",
-        runId: this.opts.binding.id,
-        exitCode: journal.exitCode,
-        observedAt: this.now(),
-        ...(typeof journalParsed.lastHash === "string" ? { journalHash: journalParsed.lastHash } : {}),
-        artifactRefs: journalRefs,
-      });
-    }
-    verdicts.push({
-      gate: KIT_JOURNAL_GATE,
-      passed: journalOk,
-      summary: journalOk
-        ? `Kit journal verified for ${this.opts.binding.id}` +
-          (typeof journalParsed?.eventCount === "number" ? ` (${journalParsed.eventCount} events)` : "")
-        : `Kit journal gate failed: ${kitFailureReason(journal, journal.stderr)}`,
-      evidenceRefs: journalRefs,
-      ...(journal.exitCode === 1 && !journalOk
-        ? {
-            escalate: `Kit journal verification failed for ${this.opts.binding.id} — tamper indication (THREAT-MODEL T8): human escalation required`,
-          }
-        : {}),
-    });
+    // Asked before the journal gate: `kit next` appends `next.offered` when the offer is new, which
+    // moves the journal tail. Reading the tail first would make complete refuse every mission.
+    const next = await this.opts.port.execute({ op: "next" });
+    const nextRefs = this.persistRaw("next", next);
+
+    // 2. Journal + the Kit's completion verdict — required for
+    //    mission.completed on Kit-bound missions (SPEC §10.4).
+    verdicts.push(await this.verifyJournalGate());
 
     // 3. Next-alignment: the Kit's authoritative requirement at gate time is
     //    run.completed — anything else means the workflow is not done.
-    const next = await this.opts.port.execute({ op: "next" });
-    const nextRefs = this.persistRaw("next", next);
     const nextAction = next.ok && next.parsed !== null ? (next.parsed as KitNextAction) : null;
     const alignment = alignWithKitNext({
       plannedTaskIds: input.taskIds,
@@ -468,7 +465,84 @@ export class KitMissionVerification implements VerificationPort {
     return verdicts;
   }
 
+  /** An approved Kit verdict is on record for the work done so far. */
+  hasAcceptedVerdict(): boolean {
+    return this.acceptedState !== null;
+  }
+
+  /** New work makes the accepted verdict stale; the next verify must earn it again. */
+  discardAcceptedVerdict(): void {
+    this.acceptedState = null;
+  }
+
+  /**
+   * Asks the Kit again and compares with what the last verify accepted, so a code, criteria or
+   * evidence change between verify and complete refuses. `escalate` carries a T8 chain violation.
+   */
+  async decideCompletion(): Promise<CompletionDecision & { escalate?: string }> {
+    const accepted = this.acceptedState;
+    if (accepted === null) return { allowed: false, reason: KIT_NOT_VERIFIED };
+    const { reading, escalate } = await this.readJournal();
+    // Refused here, not in the gate: a non-approved verdict carries placeholder hashes, which would
+    // read as tampered criteria and hide the Kit's reason.
+    if (!reading.ok) return { allowed: false, reason: reading.reason, ...(escalate !== undefined ? { escalate } : {}) };
+    return completeKitGovernedTask(reading.verdict, accepted);
+  }
+
   // ── internals ─────────────────────────────────────────────────────────────
+
+  /** Runs journal-verify and records the state the Kit approved, for `complete` to compare with. */
+  private async verifyJournalGate(): Promise<KitVerdict> {
+    this.acceptedState = null;
+    const { outcome, evidenceRefs, reading, escalate } = await this.readJournal();
+    const runId = this.opts.binding.id;
+    if (!reading.ok) {
+      return {
+        gate: KIT_JOURNAL_GATE,
+        passed: false,
+        summary: `Kit journal gate failed: ${reading.reason}`,
+        evidenceRefs,
+        ...(escalate !== undefined ? { escalate } : {}),
+      };
+    }
+    this.acceptedState = gateStateFrom(reading.verdict);
+    const { lastHash, eventCount } = outcome.parsed as { lastHash?: unknown; eventCount?: unknown };
+    this.evidence.push({
+      kind: "journal",
+      runId,
+      exitCode: outcome.exitCode,
+      observedAt: this.now(),
+      ...(typeof lastHash === "string" ? { journalHash: lastHash } : {}),
+      artifactRefs: evidenceRefs,
+    });
+    const events = typeof eventCount === "number" ? ` (${eventCount} events)` : "";
+    return {
+      gate: KIT_JOURNAL_GATE,
+      passed: true,
+      summary: `Kit journal verified and completion approved for ${runId}${events}`,
+      evidenceRefs,
+    };
+  }
+
+  /** One observed `kit journal <ID> --verify`: the chain check, then the Kit's completion verdict. */
+  private async readJournal(): Promise<JournalReading> {
+    const runId = this.opts.binding.id;
+    const outcome = await this.opts.port.execute({ op: "journal-verify", runId });
+    const evidenceRefs = this.persistRaw("journal-verify", outcome);
+    const chainValid = outcome.ok && (outcome.parsed as { valid?: unknown } | null)?.valid === true;
+    if (chainValid) return { outcome, evidenceRefs, reading: readApprovedVerdict(outcome.parsed, runId) };
+    return {
+      outcome,
+      evidenceRefs,
+      reading: { ok: false, reason: kitFailureReason(outcome, outcome.stderr) },
+      // Only a failed chain check is T8; an unapproved verdict on a valid chain is ordinary unfinished work.
+      ...(outcome.exitCode === 1
+        ? {
+            escalate: `Kit journal verification failed for ${runId} — tamper indication (THREAT-MODEL T8): human escalation required`,
+          }
+        : {}),
+    };
+  }
 
   private now(): string {
     return this.opts.now?.() ?? new Date().toISOString();
@@ -476,11 +550,11 @@ export class KitMissionVerification implements VerificationPort {
 
   /** Derive the phase evidence record from the Kit's FeatureRunState output. */
   private recordPhaseEvidence(
-    phase: "red" | "green" | "refactor" | "start" | "verify",
+    phase: "red" | "green" | "refactor" | "baseline" | "start" | "verify",
     taskId: string,
     outcome: KitOutcome,
   ): KitEvidence | null {
-    if (phase !== "red" && phase !== "green" && phase !== "refactor") return null;
+    if (phase !== "red" && phase !== "green" && phase !== "refactor" && phase !== "baseline") return null;
     const refs = this.persistRaw(`${phase}:${taskId}`, outcome);
     const observed = extractObservedStatus(outcome.parsed, taskId, phase);
     if (observed === null) return null;
@@ -525,7 +599,14 @@ export class KitMissionVerification implements VerificationPort {
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function isKitPhase(value: string): value is KitPhase {
-  return value === "start" || value === "red" || value === "green" || value === "refactor" || value === "verify";
+  return (
+    value === "start" ||
+    value === "red" ||
+    value === "green" ||
+    value === "refactor" ||
+    value === "baseline" ||
+    value === "verify"
+  );
 }
 
 /** The Kit's failure reason, in its own words, with the SPEC §10.5 mode attached. */
@@ -545,7 +626,7 @@ function kitFailureReason(outcome: KitOutcome, fallback: string): string {
 function extractObservedStatus(
   parsed: unknown,
   taskId: string,
-  phase: "red" | "green" | "refactor",
+  phase: "red" | "green" | "refactor" | "baseline",
 ): { status: "passed" | "failed"; command?: string[] } | null {
   if (parsed === null || typeof parsed !== "object") return null;
   const tasks = (parsed as { tasks?: Record<string, unknown> }).tasks;

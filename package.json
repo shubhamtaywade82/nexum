@@ -1,6 +1,6 @@
 {
   "name": "@nemesis-oss/nexum",
-  "version": "2.0.0",
+  "version": "3.0.1",
   "description": "Nexum — open-source agent runtime and harness for autonomous software engineering: capability-routed local & cloud models, Docker sandbox, LSP code intelligence, and a terminal UI.",
   "keywords": [
     "nexum",
@@ -95,7 +95,7 @@
   },
   "dependencies": {
     "@11ty/gray-matter": "^3.0.0",
-    "@agentic-sdlc-kit/contracts": "^2.13.0",
+    "@agentic-sdlc-kit/contracts": "^2.15.0",
     "@modelcontextprotocol/client": "^2.4.0",
     "@nemesis-oss/ollama-sdk": "^1.31.0",
     "@nemesis-oss/termina-core": "0.3.0",
@@ -103,12 +103,13 @@
     "better-sqlite3": "^12.11.1",
     "boxen": "^8.0.1",
     "chalk": "^5.6.2",
-    "cheerio": "^1.2.0",
     "cli-highlight": "^2.1.11",
     "cli-spinners": "^3.4.0",
     "diff": "^9.0.0",
+    "domutils": "^4.1.2",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
+    "htmlparser2": "^12.0.0",
     "ioredis": "^6.0.0",
     "marked": "^15.0.12",
     "marked-terminal": "^7.3.0",

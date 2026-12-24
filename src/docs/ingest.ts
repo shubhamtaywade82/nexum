@@ -1,4 +1,6 @@
-import * as cheerio from "cheerio";
+import type { Element } from "domhandler";
+import { findAll, findOne, textContent } from "domutils";
+import { parseDocument } from "htmlparser2";
 import { findCatalogEntry } from "./catalog.js";
 import { DocsStore } from "./store.js";
 import { DocManifestEntry, DocSection } from "./types.js";
@@ -46,33 +48,41 @@ export function resolveManifestEntry(manifest: DocManifestEntry[], slugOrId: str
 
 /** Splits a DevDocs page's HTML into its top-level `<section>` blocks, one row per anchor. */
 export function splitIntoSections(basePath: string, html: string, titleByAnchor: Map<string, string>): DocSection[] {
-  const $ = cheerio.load(html);
-  const topLevel = $("section").filter((_, el) => $(el).parents("section").length === 0);
+  const document = parseDocument(html);
+  const topLevel = findAll((el) => el.name === "section" && !hasSectionAncestor(el), document.children);
 
   if (topLevel.length === 0) {
-    const text = $.root()
-      .text()
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
+    const text = collapseWhitespace(textContent(document));
     return text ? [{ path: basePath, title: titleByAnchor.get(basePath) ?? basePath, body: text }] : [];
   }
 
   const sections: DocSection[] = [];
-  topLevel.each((i, el) => {
-    const $el = $(el);
-    const heading = $el.find("h1, h2, h3, h4, h5, h6").first();
-    const anchor = heading.attr("id");
+  topLevel.forEach((el, i) => {
+    const heading = findOne((node) => HEADING_TAGS.has(node.name), el.children);
+    const anchor = heading?.attribs.id;
     const path = anchor ? (anchor === basePath ? basePath : `${basePath}#${anchor}`) : `${basePath}#section-${i}`;
-    const title = heading.text().trim() || titleByAnchor.get(path) || titleByAnchor.get(basePath) || basePath;
-    const body = $el
-      .text()
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
+    const headingText = heading ? textContent(heading).trim() : "";
+    const title = headingText || titleByAnchor.get(path) || titleByAnchor.get(basePath) || basePath;
+    const body = collapseWhitespace(textContent(el));
     if (body) sections.push({ path, title, body });
   });
   return sections;
+}
+
+const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
+function hasSectionAncestor(el: Element): boolean {
+  for (let parent = el.parent; parent; parent = parent.parent) {
+    if ((parent as Element).name === "section") return true;
+  }
+  return false;
+}
+
+function collapseWhitespace(text: string): string {
+  return text
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export interface IngestResult {

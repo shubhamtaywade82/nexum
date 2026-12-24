@@ -96,6 +96,17 @@ describe("splitIntoSections", () => {
     const html = '<section><h2 id="empty"></h2></section>';
     expect(splitIntoSections("page", html, new Map())).toEqual([]);
   });
+  it("keeps nested sections inside their top-level section, decodes entities and collapses whitespace", () => {
+    const html =
+      "<section><h2>Outer &amp; more</h2><p>a   b</p>" +
+      '<section><h3 id="inner">Inner</h3><p>c</p></section></section>' +
+      "<section><p>no heading</p>\n\n\n\n<p>tail</p></section>";
+    const titles = new Map([["page#section-1", "From index"]]);
+    expect(splitIntoSections("page", html, titles)).toEqual([
+      { path: "page#section-0", title: "Outer & more", body: "Outer & morea bInnerc" },
+      { path: "page#section-1", title: "From index", body: "no heading\n\ntail" },
+    ]);
+  });
 });
 
 describe("ingestDocSource", () => {

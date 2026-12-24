@@ -58,7 +58,8 @@ import {
 } from "./report-artifacts.js";
 import { MissionBudgetLedger, MissionLoopGuard } from "./mission-budget.js";
 import { MissionLifecycle, type MissionCheckpoint, type MissionLifecycleState } from "./mission-lifecycle.js";
-import { KIT_JOURNAL_GATE, KitMissionVerification, type KitPort } from "./verification.js";
+import { KitMissionVerification, type KitOutcome, type KitPort } from "./verification.js";
+import { KIT_BINDING_REQUIRED, kitRouteRefusal } from "./kit-route-gate.js";
 import { completeMission } from "./mission-completion.js";
 import { createMissionState } from "../../runtime/mission-derive.js";
 import type { MissionPhaseId, MissionState } from "../../runtime/types.js";
@@ -175,7 +176,7 @@ export interface DecisionValidationContext {
   childrenInFlight: number;
   /** Total children started so far (envelope maxChildren check). */
   childrenStarted: number;
-  /** Kit journal verification observed (required for completion when bound). */
+  /** The Kit approved completion at the last verify (required for completion when bound). */
   kitJournalVerified: boolean;
 }
 
@@ -648,9 +649,9 @@ export interface MissionCoordinatorOptions {
   emit?: (event: MissionEvent) => void;
   now?: () => number;
   /**
-   * The Kit adapter port (SPEC §10.2/§10.5). Mounted only when the mission
-   * intent binds a Kit feature/fix id or the policy requires the Kit
-   * workflow — otherwise it has no effect. Production wiring passes the
+   * The Kit adapter port (SPEC §10.2/§10.5). An unbound mission uses it only
+   * to route its goal in begin(); the Kit gates mount only when the intent
+   * binds a Kit feature/fix id. Production wiring passes the
    * domains-plane `SdlcKitAdapter` (structurally assignable, sync-tested).
    */
   kit?: { port: KitPort };
@@ -663,8 +664,6 @@ interface CoordinatorRunState {
   retriesByTask: Record<string, number>;
   childrenInFlight: number;
   childrenStarted: number;
-  /** Kit journal verification observed (required for completion when bound, SPEC §10.4). */
-  kitJournalVerified: boolean;
   lastRejection?: { reason: string; gate: string };
 }
 
@@ -701,7 +700,6 @@ export class MissionCoordinator {
       retriesByTask: {},
       childrenInFlight: 0,
       childrenStarted: 0,
-      kitJournalVerified: false,
     };
   }
 
@@ -721,24 +719,14 @@ export class MissionCoordinator {
    * activate. No model work happens here — `run()` drives the trio.
    */
   async begin(intent: MissionIntent): Promise<MissionOutcome> {
-    this.emit({
-      type: "mission.created",
-      missionId: this.missionId,
-      agentId: "coordinator",
-      payload: {
-        missionId: this.missionId,
-        objective: intent.goal,
-        constraints: intent.constraints,
-        autonomyProfile: this.policy.profile,
-        ...(intent.pilotClass !== undefined ? { pilotClass: intent.pilotClass } : {}),
-      },
-    });
+    this.emitCreated(intent);
     this.transition("triaging", "complexity + policy gate");
+    const refused = await this.refuseUnboundGovernedWork(intent);
+    if (refused) return refused;
     const gate = assessComplexity(intent.goal);
-    // TK-04: a Kit-bound mission (a feature/fix binding, or a policy that requires the Kit workflow) is
-    // never handed to the single-agent path, whatever its goal scores: that path finishes outside the
-    // Kit gates. The loop prelude then mounts the Kit, or aborts a requireKitWorkflow mission ungated.
-    const kitBound = (intent.kitBinding ?? null) !== null || this.policy.requireKitWorkflow;
+    // TK-04: a Kit-bound mission is never handed to the single-agent path, whatever its goal scores:
+    // that path finishes outside the Kit gates. The loop prelude then mounts the Kit.
+    const kitBound = (intent.kitBinding ?? null) !== null;
     if (!gate.multiStep && !kitBound) {
       // INV-13: below threshold and no risk signals — the trio is never
       // instantiated; the worker continues on the ordinary interactive path.
@@ -754,6 +742,43 @@ export class MissionCoordinator {
       gate.multiStep ? `complexity gate: multi-step (score ${gate.score})` : `Kit-bound mission (score ${gate.score})`,
     );
     return this.suspendedOutcome("mission activated; awaiting role turns (drive with run())");
+  }
+
+  private emitCreated(intent: MissionIntent): void {
+    this.emit({
+      type: "mission.created",
+      missionId: this.missionId,
+      agentId: "coordinator",
+      payload: {
+        missionId: this.missionId,
+        objective: intent.goal,
+        constraints: intent.constraints,
+        autonomyProfile: this.policy.profile,
+        ...(intent.pilotClass !== undefined ? { pilotClass: intent.pilotClass } : {}),
+      },
+    });
+  }
+
+  /** Aborts a mission that must be Kit-bound but is not; null when it may proceed. */
+  private async refuseUnboundGovernedWork(intent: MissionIntent): Promise<MissionOutcome | null> {
+    const { requireKitWorkflow } = this.policy;
+    const isBound = (intent.kitBinding ?? null) !== null;
+    const port = this.opts.kit?.port;
+    const canRoute = !isBound && !requireKitWorkflow && port?.available() === true;
+    let route: KitOutcome | null = null;
+    try {
+      if (canRoute) route = await port.execute({ op: "work-route", goal: intent.goal });
+    } catch (err) {
+      // A port that throws gave no answer; an unanswered route is never a "not governed".
+      return this.abortWith(`kit work route failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    const reason = kitRouteRefusal({ requireKitWorkflow, isBound, route });
+    return reason === null ? null : this.abortWith(reason);
+  }
+
+  private abortWith(reason: string): MissionOutcome {
+    this.lifecycle.abort(reason);
+    return this.finish(reason, "aborted");
   }
 
   /** The §11.2 coordination loop: observe → assess → decide → re-validate → act. */
@@ -775,9 +800,14 @@ export class MissionCoordinator {
       // pipeline protect double execution.
       this.lifecycle = resumed.lifecycle;
       this.cycle.childrenInFlight = 0;
+      // A mission checkpointed in triaging never finished the route gate (interrupted or crashed).
+      if (resume.state === "triaging") {
+        const refused = await this.refuseUnboundGovernedWork(intent);
+        if (refused) return refused;
+      }
     } else {
       const begin = await this.begin(intent);
-      if (begin.state === "single_agent" || begin.outcome === "failed") return begin;
+      if (begin.state === "single_agent" || begin.outcome === "failed" || begin.outcome === "aborted") return begin;
     }
     return this.loop(intent);
   }
@@ -825,11 +855,9 @@ export class MissionCoordinator {
     const kitBinding = intent.kitBinding ?? null;
     const kitPort = this.opts.kit?.port ?? null;
     if (this.policy.requireKitWorkflow && kitBinding === null) {
-      this.lifecycle.abort("requireKitWorkflow without a Kit feature/fix binding");
-      return this.finish(
-        "requireKitWorkflow mission has no Kit feature/fix binding — refused ungated (SPEC §10.5)",
-        "aborted",
-      );
+      // begin() refuses this too, but a resumed mission never passes through begin().
+      this.lifecycle.abort(KIT_BINDING_REQUIRED);
+      return this.finish(KIT_BINDING_REQUIRED, "aborted");
     }
     if (kitBinding !== null) {
       if (kitPort === null || !kitPort.available()) {
@@ -998,7 +1026,7 @@ export class MissionCoordinator {
           // TK-04: verification judges the work done so far. New work makes every earlier verdict stale,
           // so `complete` needs a verify (and, Kit-bound, a journal-verify) after the last delegation.
           this.cycle.verificationVerdicts = [];
-          this.cycle.kitJournalVerified = false;
+          this.kitVerification?.discardAcceptedVerdict();
           this.emit({
             type: "mission.delegation",
             missionId: this.missionId,
@@ -1063,11 +1091,6 @@ export class MissionCoordinator {
           let escalation: string | null = null;
           for (const verdict of verdicts) {
             this.cycle.verificationVerdicts.push({ gate: verdict.gate, passed: verdict.passed });
-            if (verdict.gate === KIT_JOURNAL_GATE && verdict.passed) {
-              // the completion gate reads this (SPEC §10.4: journal-verify
-              // required for mission.completed on Kit-bound missions)
-              this.cycle.kitJournalVerified = true;
-            }
             if (verdict.escalate) escalation = verdict.escalate;
             this.emit({
               type: "mission.verification",
@@ -1077,27 +1100,11 @@ export class MissionCoordinator {
               evidenceRefs: verdict.evidenceRefs,
             });
           }
-          if (escalation !== null) {
-            // T8 stop-the-line: journal tamper — the mission aborts with a
-            // human escalation; the journal itself is the incident record.
-            this.lifecycle.abort(`verification escalation: ${escalation}`);
-            return this.finish(`mission aborted — ${escalation}`, "aborted");
-          }
+          if (escalation !== null) return this.abortEscalated(escalation);
           continue;
         }
         case "complete": {
-          // TK-03: the single completion path (the Kit gate, TK-04, guards it).
-          return completeMission({
-            state: this.lifecycle.state,
-            kitBound: kitBinding !== null || this.kitVerification !== undefined || this.policy.requireKitWorkflow,
-            kitJournalVerified: this.cycle.kitJournalVerified,
-            transition: (to, reason) => this.transition(to, reason),
-            fail: (reason) => {
-              this.fail(reason);
-              return this.finish(reason, "failed");
-            },
-            finish: (summary, outcome) => this.finish(summary, outcome),
-          });
+          return this.completeThroughKitGate(kitBinding !== null);
         }
         case "abort": {
           // An accepted commander abort: deterministic termination from any
@@ -1160,6 +1167,32 @@ export class MissionCoordinator {
 
   // ── internals ─────────────────────────────────────────────────────────────
 
+  /** TK-03: the single completion path; a Kit-bound mission first asks the Kit gate again (TK-04). */
+  private async completeThroughKitGate(hasBinding: boolean): Promise<MissionOutcome> {
+    const kitDecision = (await this.kitVerification?.decideCompletion()) ?? null;
+    if (kitDecision?.escalate !== undefined) return this.abortEscalated(kitDecision.escalate);
+    return completeMission({
+      state: this.lifecycle.state,
+      kitBound: hasBinding || this.kitVerification !== undefined || this.policy.requireKitWorkflow,
+      kitDecision,
+      transition: (to, reason) => this.transition(to, reason),
+      fail: (reason) => {
+        this.fail(reason);
+        return this.finish(reason, "failed");
+      },
+      finish: (summary, outcome) => this.finish(summary, outcome),
+    });
+  }
+
+  /**
+   * T8 stop-the-line: journal tamper — the mission aborts with a human
+   * escalation; the journal itself is the incident record.
+   */
+  private abortEscalated(escalation: string): MissionOutcome {
+    this.lifecycle.abort(`verification escalation: ${escalation}`);
+    return this.finish(`mission aborted — ${escalation}`, "aborted");
+  }
+
   /** Record one bounded delegated child (role turn or worker); false when the cap is hit. */
   private beginChild(): boolean {
     const child = this.ledger.recordChild();
@@ -1202,7 +1235,7 @@ export class MissionCoordinator {
       retriesByTask: this.cycle.retriesByTask,
       childrenInFlight: this.cycle.childrenInFlight,
       childrenStarted: this.cycle.childrenStarted,
-      kitJournalVerified: this.cycle.kitJournalVerified,
+      kitJournalVerified: this.kitVerification?.hasAcceptedVerdict() ?? false,
     };
   }
 

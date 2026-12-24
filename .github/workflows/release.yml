@@ -187,8 +187,6 @@ jobs:
         working-directory: release-artifacts
         env:
           DIST_TAG: ${{ needs.verify.outputs.tag }}
-          # Passed through env, never interpolated into the script.
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -197,15 +195,7 @@ jobs:
             echo "::error::Expected exactly one tarball, found ${#tarballs[@]}. Refusing to publish."
             exit 1
           fi
-          if [ -n "$NPM_TOKEN" ]; then
-            # Token fallback: the .npmrc exists only for this job and is removed afterwards.
-            echo "Publishing via NPM_TOKEN secret..."
-            umask 077
-            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$HOME/.npmrc"
-            trap 'rm -f "$HOME/.npmrc"' EXIT
-          else
-            echo "Publishing via npm OIDC trusted publishing (provenance enabled)..."
-          fi
+          echo "Publishing via npm OIDC trusted publishing (provenance enabled)..."
           npm publish "./${tarballs[0]}" --provenance --access public --tag "$DIST_TAG" --ignore-scripts
 
   github-release:

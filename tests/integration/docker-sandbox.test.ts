@@ -95,6 +95,16 @@ describeIfDocker("sandbox boundary against a real Docker daemon", () => {
   );
 
   it(
+    "keeps Kit's state directory read-only, so a sandboxed agent cannot forge the journal",
+    async () => {
+      mkdirSync(join(root, ".ai-kit", "journal"), { recursive: true });
+      expect((await run("echo forged > .ai-kit/journal/FEATURE-001.jsonl")).exit).not.toBe(0);
+      expect(existsSync(join(root, ".ai-kit", "journal", "FEATURE-001.jsonl"))).toBe(false);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "keeps .git hooks and config read-only",
     async () => {
       expect((await run("echo evil > .git/hooks/pre-commit")).exit).not.toBe(0);

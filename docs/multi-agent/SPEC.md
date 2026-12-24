@@ -1006,7 +1006,8 @@ export type SdlcKitCommand =
   | { op: "fix-phase"; fixId: FeatureId; taskId: TaskId;
       phase: "start" | "red" | "green" | "refactor" | "verify" }
   | { op: "next" }                       // kit next --json
-  | { op: "journal-verify"; runId: FeatureId };  // kit journal <ID> --verify
+  | { op: "journal-verify"; runId: FeatureId }   // kit journal <ID> --verify
+  | { op: "work-route"; goal: string };  // kit work route <goal> --json
 
 export type FeatureId = string & { __brand: "FeatureId" };  // ^[A-Z0-9][A-Z0-9-]*$
 export type TaskId = string & { __brand: "TaskId" };        // ^TASK-[0-9]{3,}$
@@ -1075,7 +1076,10 @@ RED evidence requires an **observed failing verification** (`exitCode !== 0`
 with the expected assertion) recorded by the adapter — never an agent claim.
 GREEN/REFACTOR evidence requires `exitCode === 0` from the Kit invocation.
 `mission.completed` on a Kit-bound mission additionally requires a passing
-`journal-verify` (hash-chained, tamper-evident — verified Kit capability).
+`journal-verify` (hash-chained, tamper-evident — verified Kit capability) whose
+`completionVerdict` is `approved` (Kit 2.15.0 or later). `complete` asks again
+and refuses when the run, criteria, evidence or code-state hash differs from
+what `verify` accepted (`docs/KIT_HANDOFF_CONTRACT.md`).
 Evidence lands in the artifact store as `verification-evidence` and feeds
 `gateTaskCompletion`.
 
@@ -1087,9 +1091,18 @@ Evidence lands in the artifact store as `verification-evidence` and feeds
 | Command timeout (default 60 s, configurable per op) | `executeKitCommand` timer | Operation marked failed; retry once; then blocker. No zombie processes (SIGTERM per existing implementation) |
 | Non-JSON output / parse failure | parse step | Fail-closed: treat as failure with raw output as artifact; never guess the phase state |
 | Phase invariant violation (Kit refuses) | non-zero exit + stderr | Surface as blocker + `commander.decision.rejected`; Predictor reassesses; no auto-bypass attempts (bounded retries) |
-| Journal tamper indication | `journal-verify` failure | Mission `aborted`, human escalation, incident record (THREAT-MODEL.md T8) |
+| Journal tamper indication | `journal-verify` failure (exit 1), at `verify` or `complete` | Mission `aborted`, human escalation, incident record (THREAT-MODEL.md T8) |
+| Kit completion verdict `pending`, `rejected`, or for another run | `completionVerdict` in `journal-verify` | The journal gate fails with the reason; no T8 escalation. At `complete` the mission ends `failed` |
+| Kit older than 2.15.0 | `completionVerdict` missing or malformed | The journal gate fails with `kit_too_old_for_completion_verdict` or `invalid_completion_verdict` |
+| Code, criteria or evidence changed between `verify` and `complete` | hashes of the re-asked verdict | Mission `failed` with `stale_evidence_after_code_change`, `acceptance_criteria_tampered` or `evidence_reused_or_missing` |
 | Kit CLI version drift (unknown fields in `kit next --json`) | schema validation | Ignore unknown fields (forwards-compatible), log; fail only on missing required fields |
-| Adapter itself unavailable in a non-Kit mission | — | No effect; the adapter is only mounted when `requireKitWorkflow` or a Kit feature/fix id is bound |
+| Unbound goal the Kit routes as a governed `feature`/`fix` | `kit work route` at mission start | Mission `aborted`; the reason names `kit feature\|fix <ID> start` and the `--kit` binding to use |
+| `kit work route` fails while the Kit is available | non-zero exit / invalid answer | Mission `aborted` with `kit work route failed: <reason>` |
+| Adapter itself unavailable in a non-Kit mission | — | No effect; the goal is not routed and the mission proceeds |
+
+Trust limit (GAP-001, staged): the completion verdict is unsigned. It is as
+trustworthy as the Kit binary Nexum resolves and runs, the same as
+`journal-verify`; the signed TK-01 `CompletionVerdict` is a later stage.
 
 ### 10.6 Relationship to existing `sdlc-tools.ts` tools
 

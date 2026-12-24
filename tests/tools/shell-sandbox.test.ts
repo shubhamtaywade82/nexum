@@ -219,6 +219,25 @@ describe("workspace mounts", () => {
     expect(m).toContain(`type=bind,source=${join(root, "state")},target=/workspace/state,readonly`);
   });
 
+  it("mounts an existing .ai-kit read-only, so a sandboxed agent cannot forge Kit state", () => {
+    mkdirSync(join(root, ".ai-kit", "journal"), { recursive: true });
+    const m = mounts(dockerArgs(new ShellTool({ workspaceRoot: root })));
+    expect(m).toContain(`type=bind,source=${join(root, ".ai-kit")},target=/workspace/.ai-kit,readonly`);
+  });
+
+  it("does not create .ai-kit when the workspace has none (it would look Kit-onboarded)", () => {
+    const m = mounts(dockerArgs(new ShellTool({ workspaceRoot: root })));
+    expect(existsSync(join(root, ".ai-kit"))).toBe(false);
+    expect(m.some((mount) => mount.includes("/workspace/.ai-kit"))).toBe(false);
+  });
+
+  it("protects a symlinked .ai-kit where it really lives", () => {
+    mkdirSync(join(root, "kit-state"));
+    symlinkSync("kit-state", join(root, ".ai-kit"));
+    const m = mounts(dockerArgs(new ShellTool({ workspaceRoot: root })));
+    expect(m).toContain(`type=bind,source=${join(root, "kit-state")},target=/workspace/kit-state,readonly`);
+  });
+
   it("CSV-quotes mount fields containing commas", () => {
     writeFileSync(join(root, "a,b.pem"), "key");
     const m = mounts(dockerArgs(new ShellTool({ workspaceRoot: root })));
