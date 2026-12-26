@@ -71,4 +71,35 @@ describe("evolution bounds (T6.4)", () => {
     await rm(repoRoot, { recursive: true, force: true });
     await rm(wsRoot, { recursive: true, force: true });
   }, 120_000);
+
+  it("blocks a mutation touching more than 400 lines", async () => {
+    const repoRoot = await makeRepo();
+    const wsRoot = await mkdtemp(join(tmpdir(), "boundsws-"));
+    const executor = new GitWorktreeMutationExecutor({
+      worktreeParentDir: wsRoot,
+      verifyCommands: [["node", "--version"]],
+    });
+    const head = (await git(repoRoot, ["rev-parse", "HEAD"])).trim();
+    const ws = await executor.prepareWorkspace({ repoRoot, parentCommit: head, candidateHarnessId: "B2" });
+    const plan = await executor.inspectTarget(ws, target(), { scope: scope() });
+    const bigBody = Array.from({ length: 405 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
+    const rogue = {
+      ...plan,
+      edits: [
+        {
+          path: "src/tools/big.ts",
+          content: bigBody,
+          component: "tools" as const,
+          rationale: "r",
+        },
+      ],
+    };
+    await executor.implement(ws, rogue);
+    const verification = await executor.verify(ws, rogue);
+    expect(verification.scopeRespected).toBe(false);
+    expect(verification.boundsViolations.some((v) => v.includes("400-line bound"))).toBe(true);
+    await executor.dispose(ws);
+    await rm(repoRoot, { recursive: true, force: true });
+    await rm(wsRoot, { recursive: true, force: true });
+  }, 120_000);
 });
