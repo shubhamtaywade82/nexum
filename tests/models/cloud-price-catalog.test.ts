@@ -40,6 +40,14 @@ describe("cloud price catalog", () => {
     expect(priceFor(table, "not-a-family")).toBeUndefined();
   });
 
+  it("prices the replacements for the models Ollama Cloud retires in January 2027", () => {
+    const table = loadPriceTable({});
+    expect(priceFor(table, "glm-5.4")).toEqual({ inputPerMillion: 1.4, outputPerMillion: 4.4 });
+    expect(priceFor(table, "inkling-2-small")).toEqual({ inputPerMillion: 0.3, outputPerMillion: 1.0 });
+    expect(priceFor(table, "deepseek-v4.1-flash:1214")).toEqual({ inputPerMillion: 0.3, outputPerMillion: 1.2 });
+    expect(priceFor(table, "nemotron-3.5-super")).toEqual({ inputPerMillion: 0.19, outputPerMillion: 0.63 });
+  });
+
   it("returns undefined for an unknown model — never a zero price", () => {
     const table = loadPriceTable({});
     expect(priceFor(table, "totally-unknown-model")).toBeUndefined();

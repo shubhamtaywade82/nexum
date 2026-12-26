@@ -42,12 +42,16 @@ export const PRICE_FILE_ENV = "NEXUM_PRICE_FILE";
  * Ollama Cloud standard (peak) rates in USD per 1M tokens, keyed by the model ids the cloud lists,
  * from https://ollama.com/pricing on 2026-11-22. Off-peak discounts and cached-input rates are not
  * modelled, so estimates err high. A model missing from this table has no estimate: unknown, never zero.
+ *
+ * Ollama Cloud retires glm-5.2, kimi-k2.6, kimi-k2.7-code, muse-spark-open and deepseek-v4-pro on 2027-01-07,
+ * and nemotron-3-super and nemotron-3-ultra on 2027-01-13. Their rates stay so that calls made before then are priced.
  */
 export const DEFAULT_CLOUD_PRICES: Readonly<Record<string, ModelPrice>> = Object.freeze({
   beam: { inputPerMillion: 0.125, outputPerMillion: 0.4 },
   "deepseek-v4.1-flash": { inputPerMillion: 0.3, outputPerMillion: 1.2 },
   "deepseek-v4-pro": { inputPerMillion: 1.32, outputPerMillion: 3.96 },
   gemma4: { inputPerMillion: 0.14, outputPerMillion: 0.4 },
+  "glm-5.4": { inputPerMillion: 1.4, outputPerMillion: 4.4 },
   "glm-5.3": { inputPerMillion: 1.4, outputPerMillion: 4.4 },
   "glm-5.3-flash": { inputPerMillion: 0.15, outputPerMillion: 0.5 },
   "glm-5.2": { inputPerMillion: 1.4, outputPerMillion: 4.4 },
@@ -65,6 +69,7 @@ export const DEFAULT_CLOUD_PRICES: Readonly<Record<string, ModelPrice>> = Object
   "minimax-m3": { inputPerMillion: 0.6, outputPerMillion: 2.4 },
   "mistral-large-4": { inputPerMillion: 0.7, outputPerMillion: 2.1 },
   "muse-spark-open": { inputPerMillion: 1.25, outputPerMillion: 4.25 },
+  "nemotron-3.5-super": { inputPerMillion: 0.19, outputPerMillion: 0.63 },
   "nemotron-3-super": { inputPerMillion: 0.015, outputPerMillion: 0.6 },
   "nemotron-3-ultra": { inputPerMillion: 0.1, outputPerMillion: 3.0 },
 });
