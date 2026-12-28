@@ -21,7 +21,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync, symlinkSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { promisify } from "node:util";
 import { hostEnv } from "../../tools/command-runner.js";
@@ -377,13 +377,24 @@ export class GitWorktreeMutationExecutor implements HarnessMutationExecutor {
       boundsViolations.push(`changed files ${actualChangedFiles.length} exceeds the 8-file bound`);
     }
     const numstat = await this.git(workspace.worktreePath, ["diff", "--numstat", workspace.parentCommit]);
+    const countedPaths = new Set<string>();
     let totalLines = 0;
-    for (const line of numstat.split("\\n")) {
-      const [added, removed] = line.trim().split(/\\s+/);
+    for (const line of numstat.split("\n")) {
+      const [added, removed, filePath] = line.trim().split(/\s+/);
+      if (filePath) countedPaths.add(this.normalizePath(filePath));
       const a = Number(added);
       const r = Number(removed);
       if (Number.isFinite(a)) totalLines += a;
       if (Number.isFinite(r)) totalLines += r;
+    }
+    for (const filePath of actualChangedFiles) {
+      if (countedPaths.has(filePath)) continue;
+      try {
+        const text = await readFile(join(workspace.worktreePath, filePath), "utf8");
+        totalLines += text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+      } catch {
+        // Deleted or unreadable path is already covered by numstat or unavailable.
+      }
     }
     if (totalLines > 400) {
       boundsViolations.push(`changed lines ${totalLines} exceeds the 400-line bound`);
