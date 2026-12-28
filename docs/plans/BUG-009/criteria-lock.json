@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "featureId": "BUG-009",
+  "lockedAt": "2026-12-26T09:56:02.367Z",
+  "lockedBy": {
+    "kind": "agent",
+    "host": "gemini"
+  },
+  "entries": [
+    {
+      "taskId": "TASK-001",
+      "criteria": ["ACC-001", "ACC-002", "ACC-003"],
+      "criteriaHash": "60938de2b2015c7df3ce6c966118a2d5771f76971d858f8d05f191703dde7f6c"
+    }
+  ],
+  "lockHash": "f36dc80b46f726381cd49a356f2463143efeb61ca3927a1a252b8ebdc9136cbd"
+}

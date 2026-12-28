@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "featureId": "BUG-009",
+  "answers": [
+    {
+      "questionId": "users",
+      "value": "Nexum developers and operators running self-evolution",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:03:23.739Z"
+    },
+    {
+      "questionId": "done",
+      "value": "numstat splits on real newline and whitespace regexes, a >400-line mutation test proves verify() fails closed, and kit verify passes",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:03:33.726Z"
+    },
+    {
+      "questionId": "data-sensitivity",
+      "value": "internal",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:04:39.445Z"
+    },
+    {
+      "questionId": "auth-change",
+      "value": "no",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:04:43.941Z"
+    },
+    {
+      "questionId": "production-impact",
+      "value": "no",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:04:47.742Z"
+    },
+    {
+      "questionId": "rollback",
+      "value": "revert-deploy",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:04:54.766Z"
+    },
+    {
+      "questionId": "schema-change",
+      "value": "none",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:05:04.026Z"
+    },
+    {
+      "questionId": "node-framework",
+      "value": "none",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:05:07.062Z"
+    },
+    {
+      "questionId": "api-compat",
+      "value": "yes",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:05:14.864Z"
+    },
+    {
+      "questionId": "latency-target",
+      "value": "none",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:05:30.319Z"
+    },
+    {
+      "questionId": "observability",
+      "value": "Journal records trustLevel, mechanism, grantId, scope, pattern, and negotiated host for every approval decision; stderr logs MCP elicitation fallbacks",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:05:40.587Z"
+    },
+    {
+      "questionId": "react-state",
+      "value": "local-component",
+      "source": "user",
+      "answeredAt": "2026-12-26T09:05:56.306Z"
+    }
+  ]
+}

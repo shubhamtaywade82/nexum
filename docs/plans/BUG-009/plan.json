@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "featureId": "BUG-009",
+  "title": "Fix double-escaped numstat splitting in evolution 400-line mutation bound",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Fix numstat newline/whitespace splitting and add 400-line bound test",
+      "description": "Replace double-escaped numstat.split(\"\\\\n\") and split(/\\\\s+/) in src/evolution/mutation/mutation-executor.ts with \"\\n\" and /\\s+/ and add a >400-line regression test in tests/evolution/evolution-bounds.test.ts.",
+      "acceptanceCriteria": ["ACC-001", "ACC-002", "ACC-003"],
+      "dependencies": [],
+      "likelyFiles": ["src/evolution/mutation/mutation-executor.ts", "tests/evolution/evolution-bounds.test.ts"],
+      "estimatedScope": "s",
+      "risk": "low",
+      "verification": {
+        "command": [
+          "node",
+          "--experimental-vm-modules",
+          "node_modules/jest/bin/jest.js",
+          "tests/evolution/evolution-bounds.test.ts"
+        ],
+        "expectedStatus": "passed"
+      }
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [["TASK-001"]]
+}
