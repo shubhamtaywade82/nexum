@@ -241,7 +241,7 @@ export class ReActStrategy implements ExecutionStrategy {
             return { output: hooks?.finalAnswer?.() || cutOffText, terminal: "turn_budget" };
           }
           if (hasContent) {
-            const answer = hooks?.finalAnswer?.() ?? (cutOffText + content);
+            const answer = hooks?.finalAnswer?.() ?? cutOffText + content;
             // In-loop self-correction (runtime/critic): critique the final
             // answer and, when it is weak, push the feedback and let the
             // loop regenerate it — all inside THIS execution.
