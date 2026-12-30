@@ -279,6 +279,7 @@ export class Orchestrator {
     if (outcome.kind === "success") {
       this.transitionStatus(step, "testing");
       this.transitionStatus(step, "reviewing");
+      if (typeof outcome.output.verified === "boolean") step.verified = outcome.output.verified;
       this.transitionStatus(step, "completed");
       this.executedOrder.push(step);
       return false;
