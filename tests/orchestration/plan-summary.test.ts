@@ -23,4 +23,12 @@ describe("summarizePlan", () => {
     expect(out).toContain("✗ do b");
     expect(out).toContain("⊘ do c");
   });
+
+  it("says which completed steps nothing verified", () => {
+    const out = summarizePlan([
+      { ...step("a", "completed"), verified: true },
+      { ...step("b", "completed"), verified: false },
+    ]);
+    expect(out).toBe("Ran as a plan: 2/2 steps completed, 1 not verified.\n✓ do a\n✓ do b (not verified)");
+  });
 });
