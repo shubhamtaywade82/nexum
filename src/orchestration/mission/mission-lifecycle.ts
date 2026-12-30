@@ -28,7 +28,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { newCheckpointId } from "../../core/identity.js";
 import { findWorkspaceRoot, workspaceStateDir } from "../../platform/paths.js";
-import type { MissionPolicy } from "./mission-policy.js";
+import { autonomyProfileSchema, type AutonomyProfile, type MissionPolicy } from "./mission-policy.js";
 import type { BudgetDimensionExceeded, BudgetSnapshot, MissionBudgetLedger } from "./mission-budget.js";
 import type { MissionEvent } from "./events.js";
 
@@ -140,6 +140,8 @@ export interface MissionCheckpoint {
   /** DelegationIds in flight at checkpoint time. */
   pendingDelegations: string[];
   budgetConsumed: BudgetSnapshot;
+  /** Autonomy profile the mission runs under; absent in older checkpoints. */
+  profile?: AutonomyProfile;
   /** Artifact ids recorded so far. */
   artifacts: string[];
   /** Health overlay carried across resume (§7.1: degraded is an overlay, not a phase). */
@@ -163,6 +165,7 @@ export const missionCheckpointSchema = z
       replans: z.number().int().min(0),
       decisionRejections: z.number().int().min(0),
     }),
+    profile: autonomyProfileSchema.optional(),
     artifacts: z.array(z.string()).default([]),
     degraded: z.boolean(),
     createdAt: z.string().min(1),
@@ -312,12 +315,13 @@ export class MissionLifecycle {
    * the recorded state verbatim, in-flight delegations included.
    */
   static fromCheckpoint(checkpoint: MissionCheckpoint, opts: MissionLifecycleOptions): MissionLifecycle {
+    opts.ledger.restore(checkpoint.budgetConsumed);
     return new MissionLifecycle(
       { ...opts, startSeq: checkpoint.seq },
       {
         state: checkpoint.state,
         degraded: checkpoint.degraded,
-        replanCount: 0,
+        replanCount: checkpoint.budgetConsumed.replans,
         pendingDelegations: [...checkpoint.pendingDelegations],
         ...(checkpoint.taskGraph ? { taskGraph: checkpoint.taskGraph } : {}),
         artifacts: [...checkpoint.artifacts],
@@ -347,6 +351,7 @@ export class MissionLifecycle {
         reason: `mission ${checkpoint.missionId} is terminal (${checkpoint.state}): terminal states are immutable (I7)`,
       };
     }
+    opts.ledger.restore(checkpoint.budgetConsumed);
     const orphaned = [...checkpoint.pendingDelegations];
     const warnings: LifecycleWarning[] = [];
     const at = (opts.now ?? (() => Date.now()))();
@@ -382,7 +387,7 @@ export class MissionLifecycle {
         // The overlay forces the fresh observation before the next decision:
         // it clears only via clearDegradedAfterObservation (a fresh report).
         degraded: true,
-        replanCount: 0,
+        replanCount: checkpoint.budgetConsumed.replans,
         pendingDelegations: [],
         taskGraph,
         artifacts: [...checkpoint.artifacts],
@@ -685,6 +690,7 @@ export class MissionLifecycle {
       ...(this.rec.taskGraph ? { taskGraph: this.rec.taskGraph } : {}),
       pendingDelegations: [...this.rec.pendingDelegations],
       budgetConsumed: this.ledger.snapshot(),
+      profile: this.policy.profile,
       artifacts: [...this.rec.artifacts],
       degraded: this.rec.degraded,
       createdAt: new Date(this.now()).toISOString(),
