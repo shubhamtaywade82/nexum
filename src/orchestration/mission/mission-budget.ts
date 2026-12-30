@@ -179,6 +179,19 @@ export class MissionBudgetLedger {
       });
   }
 
+  /** Restore a checkpoint's consumption (SPEC §7.3 budgetConsumed). The per-task replan count is not in it. */
+  restore(consumed: BudgetSnapshot): void {
+    this.budgetManager.restoreConsumed({
+      toolCalls: consumed.toolCalls,
+      modelCalls: consumed.modelCalls,
+      totalTokens: consumed.totalTokens,
+      elapsedMs: consumed.wallClockMsUsed,
+    });
+    this.children = consumed.children;
+    this.replans = consumed.replans;
+    this.consecutiveRejections = consumed.decisionRejections;
+  }
+
   /** Current consumption across every envelope dimension. */
   snapshot(): BudgetSnapshot {
     const usage = this.budgetManager.snapshot();
