@@ -88,4 +88,14 @@ describe("nexum mission resume keeps the mission's profile", () => {
       budgetConsumed: { modelCalls: 1, toolCalls: 1, totalTokens: 50, children: 1, replans: 1 },
     });
   });
+
+  it("cancelling keeps the record of what was spent and the profile", async () => {
+    process.env.NEXUM_MISSION_AUTONOMY = "controlled";
+
+    expect(await runMissionCli(["cancel", "ms_spent"], { cwd })).toBe(0);
+    expect(saved()).toMatchObject({
+      profile: "controlled-autonomous",
+      budgetConsumed: { modelCalls: 1, toolCalls: 1, totalTokens: 50, children: 1, replans: 1 },
+    });
+  });
 });
