@@ -107,6 +107,29 @@ describe("VerifiedStepRunner", () => {
   });
 });
 
+describe("plan steps without a verify command", () => {
+  it("records on the step whether a command actually verified it", async () => {
+    const runner = new VerifiedStepRunner({
+      goal: "g",
+      runUserMessage: async () => "claimed done",
+      runCommand: async () => ({ exitCode: 0 }),
+    });
+    const orchestrator = new Orchestrator({
+      steps: [step("s1", "change code", { verify: "npm test" }), step("s2", "tidy up")],
+      runner,
+      planner: { replan: async (r) => r },
+      runRollback: async () => {},
+      logger: quiet,
+      onStepChange: (s) => runner.observe(s),
+    });
+    const final = await orchestrator.run();
+    expect(final.map((s) => [s.id, s.status, s.verified])).toEqual([
+      ["s1", "completed", true],
+      ["s2", "completed", false],
+    ]);
+  });
+});
+
 describe("VerifiedStepRunner escalation policy", () => {
   it("first attempt stays local; a retry after failed verification escalates", async () => {
     const calls: Array<{ escalate?: boolean }> = [];

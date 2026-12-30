@@ -33,6 +33,11 @@ export interface PlanStep {
    * verification gate — the model saying it finished is not enough.
    */
   verify?: string;
+  /**
+   * Set when the step completes: true only if a command verified it, false when
+   * only the model's turn said so. Absent when the runner does not report it.
+   */
+  verified?: boolean;
   retryCount: number;
   priority?: "low" | "medium" | "high" | "critical";
 }
