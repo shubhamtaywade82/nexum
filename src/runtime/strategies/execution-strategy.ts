@@ -278,7 +278,10 @@ export class ReActStrategy implements ExecutionStrategy {
             );
             continue;
           }
-          return { output: hooks?.finalAnswer?.() || lastText || "(no response)", terminal: "turn_budget" };
+          return {
+            output: hooks?.finalAnswer?.() || cutOffText || lastText || "(no response)",
+            terminal: "turn_budget",
+          };
         }
 
         cutOffText = "";
