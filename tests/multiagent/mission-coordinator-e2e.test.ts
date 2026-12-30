@@ -292,7 +292,11 @@ describe("mission coordinator end-to-end (SPEC §11)", () => {
   it("a role crash suspends at a checkpoint; resume completes with the journal intact", async () => {
     const missionsDir = mkdtempSync(join(tmpdir(), "nexum-mission-resume-"));
     const crashScript = scriptedRoles({ crashOnAssess: true });
-    const first = newCoordinator(missionsDir, crashScript.roles);
+    // The child cap covers both incarnations: the crashed one spent two, the rest needs seven.
+    const roomy = resolveMissionPolicy({
+      overrides: { budget: { maxChildren: 10 }, delegationPolicy: { maxTotalChildren: 10 } },
+    }).policy!;
+    const first = newCoordinator(missionsDir, crashScript.roles, roomy);
     const suspended = await first.run(intents(MULTI_STEP_GOAL));
     expect(suspended.outcome).toBeNull();
     expect(suspended.resumable).toBe(true);
@@ -300,9 +304,10 @@ describe("mission coordinator end-to-end (SPEC §11)", () => {
 
     // second incarnation: same mission dir + id, healthy script, resume
     const healthy = scriptedRoles();
-    const second = new MissionCoordinator(coordinatorOpts(missionsDir, healthy.roles), first.missionId);
+    const second = new MissionCoordinator(coordinatorOpts(missionsDir, healthy.roles, roomy), first.missionId);
     const resumed = await second.run(intents(MULTI_STEP_GOAL), suspended.checkpoint);
     expect(resumed.outcome).toBe("completed");
+    expect(second.audit().budgetConsumed?.children).toBe(9);
 
     // the journal spans both incarnations: created once, completed once
     const types = second.journalEvents().map((e) => e.type);
