@@ -174,6 +174,8 @@ export class ReActStrategy implements ExecutionStrategy {
       if (ctx.task.input) ctx.context.push({ role: "user", content: ctx.task.input });
 
       let lastText: string | undefined;
+      // Text of replies cut off at the length limit, waiting for their continuation.
+      let cutOffText = "";
 
       for (let turn = 0; turn < maxTurns; turn++) {
         if (ctx.signal.aborted) throw new DOMException("run cancelled", "AbortError");
@@ -225,9 +227,21 @@ export class ReActStrategy implements ExecutionStrategy {
         });
 
         if (toolCalls.length === 0) {
-          const hasContent = (response.message?.content ?? "").trim().length > 0;
+          const content = response.message?.content ?? "";
+          const hasContent = content.trim().length > 0;
+          // A cut-off reply is not an answer: ask for the rest while turns remain.
+          if (hasContent && response.done_reason === "length") {
+            cutOffText += content;
+            if (turn < maxTurns - 1) {
+              ctx.context.pushSystem(
+                "[system] Your reply was cut off at the length limit. Continue exactly where it stopped, without repeating what you already wrote.",
+              );
+              continue;
+            }
+            return { output: hooks?.finalAnswer?.() || cutOffText, terminal: "turn_budget" };
+          }
           if (hasContent) {
-            const answer = hooks?.finalAnswer?.() ?? lastText ?? "";
+            const answer = hooks?.finalAnswer?.() ?? cutOffText + content;
             // In-loop self-correction (runtime/critic): critique the final
             // answer and, when it is weak, push the feedback and let the
             // loop regenerate it — all inside THIS execution.
@@ -264,9 +278,13 @@ export class ReActStrategy implements ExecutionStrategy {
             );
             continue;
           }
-          return { output: hooks?.finalAnswer?.() || lastText || "(no response)", terminal: "answered" };
+          return {
+            output: hooks?.finalAnswer?.() || cutOffText || lastText || "(no response)",
+            terminal: "turn_budget",
+          };
         }
 
+        cutOffText = "";
         for (const [callIndex, call] of toolCalls.entries()) {
           if (ctx.signal.aborted) throw new DOMException("run cancelled", "AbortError");
           // Unique per call: two calls of one tool in a run must not resolve each other's events.
