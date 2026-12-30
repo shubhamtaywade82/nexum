@@ -66,4 +66,18 @@ describe("ReActStrategy: a reply cut off at the length limit", () => {
     expect(result.metadata?.terminal).toBe("turn_budget");
     expect(result.output).toBe("Still goingStill going");
   });
+
+  it("keeps every cut-off piece when the continuation comes back empty and turns run out", async () => {
+    const { result } = await run(
+      [
+        { content: "one, ", done_reason: "length" },
+        { content: "two", done_reason: "length" },
+        { content: "", done_reason: "stop" },
+      ],
+      3,
+    );
+
+    expect(result.metadata?.terminal).toBe("turn_budget");
+    expect(result.output).toBe("one, two");
+  });
 });
