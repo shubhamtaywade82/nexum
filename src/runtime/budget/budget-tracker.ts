@@ -68,7 +68,7 @@ export class BudgetTracker implements BudgetMeter {
   readonly sessionId: SessionId;
   readonly budget: ExecutionBudget;
 
-  private readonly startedAt: number;
+  private startedAt: number;
   private readonly nowFn: () => number;
   private usage: BudgetUsage = {
     toolCalls: 0,
@@ -85,6 +85,16 @@ export class BudgetTracker implements BudgetMeter {
     this.budget = opts.budget ?? {};
     this.nowFn = opts.now ?? (() => Date.now());
     this.startedAt = this.nowFn();
+  }
+
+  /**
+   * Carry over what an earlier incarnation of this run already spent, so that
+   * resuming does not reset its ceilings. Time between incarnations is not counted.
+   */
+  restoreConsumed(consumed: { toolCalls: number; modelCalls: number; totalTokens: number; elapsedMs: number }): void {
+    const { elapsedMs, ...counters } = consumed;
+    this.usage = { ...this.usage, ...counters };
+    this.startedAt = this.nowFn() - elapsedMs;
   }
 
   /** The ceilings this tracker enforces. */
