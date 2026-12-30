@@ -34,7 +34,7 @@ import { findWorkspaceRoot, workspaceStateDir } from "../platform/paths.js";
 import {
   resolveEnabledProfiles,
   resolveMissionPolicy,
-  type MissionPolicy,
+  profileDefaults,
 } from "../orchestration/mission/mission-policy.js";
 import { MissionBudgetLedger } from "../orchestration/mission/mission-budget.js";
 import {
@@ -81,12 +81,6 @@ function missionsDirFor(cwd: string): string {
 
 function loadCheckpoint(missionsDir: string, missionId: string): MissionCheckpoint | null {
   return new MissionCheckpointStore(join(missionsDir, missionId)).load();
-}
-
-function supervisedPolicy(): MissionPolicy {
-  const resolved = resolveMissionPolicy({});
-  if (!resolved.ok || !resolved.policy) throw new Error(`supervised policy refused: ${resolved.reason}`);
-  return resolved.policy;
 }
 
 /** Ports are required by the coordinator type but unused by the deterministic surface. */
@@ -233,10 +227,23 @@ export async function runMissionCli(argv: string[], cliOpts: MissionCliOptions =
       console.error(`mission ${missionId}: no checkpoint under ${missionsDir}`);
       return 1;
     }
+    // The recorded profile must still be enabled: a checkpoint file cannot widen it.
+    const worktreeAt = rest.indexOf("--worktree");
+    const resolved = resolveMissionPolicy({
+      profile: checkpoint.profile ?? "supervised",
+      enabledProfiles: resolveEnabledProfiles({
+        env: process.env,
+        ...(worktreeAt >= 0 && rest[worktreeAt + 1] !== undefined ? { researchWorktree: true } : {}),
+      }),
+    });
+    if (!resolved.ok || !resolved.policy) {
+      console.error(`refused: ${resolved.reason}`);
+      return 1;
+    }
     const resumed = MissionLifecycle.resume(checkpoint, {
       missionId,
-      policy: supervisedPolicy(),
-      ledger: new MissionBudgetLedger(supervisedPolicy()),
+      policy: resolved.policy,
+      ledger: new MissionBudgetLedger(resolved.policy),
       missionsDir,
     });
     if (!resumed.ok) {
@@ -264,10 +271,12 @@ export async function runMissionCli(argv: string[], cliOpts: MissionCliOptions =
       return 1;
     }
     const journal = new MissionJournal(join(missionsDir, missionId));
+    // Cancelling only stops work, so the recorded profile needs no enablement here.
+    const policy = profileDefaults(checkpoint.profile ?? "supervised");
     const lifecycle = MissionLifecycle.fromCheckpoint(checkpoint, {
       missionId,
-      policy: supervisedPolicy(),
-      ledger: new MissionBudgetLedger(supervisedPolicy()),
+      policy,
+      ledger: new MissionBudgetLedger(policy),
       missionsDir,
       emit: (event) => journal.append(event),
     });
