@@ -29,6 +29,6 @@ describe("summarizePlan", () => {
       { ...step("a", "completed"), verified: true },
       { ...step("b", "completed"), verified: false },
     ]);
-    expect(out).toBe("Ran as a plan: 2/2 steps completed, 1 not verified.\n✓ do a\n✓ do b (not verified)");
+    expect(out).toBe("Ran as a plan: 2/2 steps completed. 1 not verified.\n✓ do a\n✓ do b (not verified)");
   });
 });

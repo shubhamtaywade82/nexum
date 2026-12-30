@@ -15,10 +15,13 @@ export function summarizePlan(steps: PlanStep[]): string {
   const done = steps.filter((s) => s.status === "completed").length;
   const failed = steps.filter((s) => s.status === "failed").length;
   const unverified = steps.filter(isUnverified).length;
-  const counts = `Ran as a plan: ${done}/${steps.length} steps completed${unverified > 0 ? `, ${unverified} not verified` : ""}`;
-  const head = failed > 0 ? `${counts}, ${failed} failed. /plan resumes what is left.` : `${counts}.`;
+  const head =
+    failed > 0
+      ? `Ran as a plan: ${done}/${steps.length} steps completed, ${failed} failed. /plan resumes what is left.`
+      : `Ran as a plan: ${done}/${steps.length} steps completed.`;
+  const note = unverified > 0 ? ` ${unverified} not verified.` : "";
   const lines = steps.map(
     (s) => `${MARK[s.status] ?? "·"} ${s.description}${isUnverified(s) ? " (not verified)" : ""}`,
   );
-  return [head, ...lines].join("\n");
+  return [`${head}${note}`, ...lines].join("\n");
 }
