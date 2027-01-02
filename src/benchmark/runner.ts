@@ -1,5 +1,7 @@
 import { ChatMessage, ChatResponse, Tier } from "../models/adapters/provider.js";
 import type { ChatPort } from "../models/gateway/inference-dispatcher.js";
+import { readUsage } from "../models/usage-reading.js";
+import { estimateCallCostUsd, loadPriceTable, type ModelPrice } from "../models/profiles/cloud-price-catalog.js";
 import {
   AgenticBenchmarkCase,
   AgenticToolCall,
@@ -29,6 +31,12 @@ export interface CaseRunOutcome {
   modelsUsed?: string[];
   toolCalls?: number;
   toolErrors?: number;
+  turns?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  cachedPromptTokens?: number;
+  costUsd?: number;
+  costUnknown?: boolean;
 }
 
 /** A tool result is an error when it carries a non-empty `error` string (the convention every case tool follows). */
@@ -255,16 +263,20 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 async function runSingleTurn(target: BenchmarkTarget, testCase: SingleTurnBenchmarkCase): Promise<CaseRunOutcome> {
   const start = Date.now();
+  const prices = loadPriceTable();
   const response = await target.provider.chat(testCase.messages, {
     tools: testCase.tools,
     stream: false,
   });
   const { pass, reason } = testCase.validate(response);
+  const breakdown = usageBreakdown(response, prices, target.model);
   return {
     pass,
     reason,
     tokensPerSec: estimateTokensPerSec(response, Date.now() - start),
     ...usageFor(response),
+    turns: 1,
+    ...breakdown,
     // A single turn emits tool calls but executes none.
     toolCalls: 0,
     toolErrors: 0,
@@ -288,15 +300,13 @@ async function runAgenticTurn(
   let turns = 0;
   let lastResponse: ChatResponse | undefined;
   // Every turn bills its full prompt again, so the case's cost is the sum over all turns.
-  let tokens = 0;
-  let tokensEstimated = false;
+  const prices = loadPriceTable();
+  const acc = createUsageAccumulator();
 
   for (; turns < testCase.maxTurns; turns++) {
     const response = await target.provider.chat(messages, { tools: testCase.tools, stream: false });
     lastResponse = response;
-    const usage = usageFor(response);
-    tokens += usage.tokens;
-    tokensEstimated ||= usage.tokensEstimated;
+    addUsage(acc, response, prices, target.model);
     const assistantMessage = response.message as {
       content?: string;
       tool_calls?: Array<{ function: { name: string; arguments: unknown } }>;
@@ -336,10 +346,94 @@ async function runAgenticTurn(
     pass,
     reason,
     tokensPerSec: lastResponse ? estimateTokensPerSec(lastResponse, Date.now() - start) : null,
-    tokens,
-    tokensEstimated,
+    ...finalizeUsage(acc),
+    turns: acc.turns,
     toolCalls: toolCallsMade.length,
     toolErrors: countToolErrors(toolCallsMade),
+  };
+}
+
+interface UsageAccumulator {
+  turns: number;
+  tokens: number;
+  tokensEstimated: boolean;
+  promptTokens: number;
+  completionTokens: number;
+  cachedPromptTokens: number;
+  hasCached: boolean;
+  hasProviderCounts: boolean;
+  costUsd: number;
+  costUnknown: boolean;
+}
+
+function createUsageAccumulator(): UsageAccumulator {
+  return {
+    turns: 0,
+    tokens: 0,
+    tokensEstimated: false,
+    promptTokens: 0,
+    completionTokens: 0,
+    cachedPromptTokens: 0,
+    hasCached: false,
+    hasProviderCounts: false,
+    costUsd: 0,
+    costUnknown: false,
+  };
+}
+
+interface UsageBreakdown {
+  promptTokens?: number;
+  completionTokens?: number;
+  cachedPromptTokens?: number;
+  costUsd?: number;
+  costUnknown: boolean;
+}
+
+function usageBreakdown(response: ChatResponse, prices: Map<string, ModelPrice>, model: string): UsageBreakdown {
+  const reading = readUsage(response);
+  if (reading.source !== "PROVIDER") {
+    return { costUnknown: true };
+  }
+  const promptTokens = reading.promptTokens ?? 0;
+  const completionTokens = reading.completionTokens ?? 0;
+  const costUsd = estimateCallCostUsd(prices, model, promptTokens, completionTokens);
+  return {
+    promptTokens,
+    completionTokens,
+    ...(reading.cachedPromptTokens !== undefined ? { cachedPromptTokens: reading.cachedPromptTokens } : {}),
+    ...(costUsd !== undefined ? { costUsd, costUnknown: false } : { costUnknown: true }),
+  };
+}
+
+function addUsage(acc: UsageAccumulator, response: ChatResponse, prices: Map<string, ModelPrice>, model: string): void {
+  acc.turns += 1;
+  const usage = usageFor(response);
+  acc.tokens += usage.tokens;
+  acc.tokensEstimated ||= usage.tokensEstimated;
+  const part = usageBreakdown(response, prices, model);
+  if (part.promptTokens === undefined || part.completionTokens === undefined) {
+    acc.costUnknown = true;
+    return;
+  }
+  acc.hasProviderCounts = true;
+  acc.promptTokens += part.promptTokens;
+  acc.completionTokens += part.completionTokens;
+  if (part.cachedPromptTokens !== undefined) {
+    acc.hasCached = true;
+    acc.cachedPromptTokens += part.cachedPromptTokens;
+  }
+  if (part.costUsd === undefined) acc.costUnknown = true;
+  else acc.costUsd += part.costUsd;
+}
+
+function finalizeUsage(acc: UsageAccumulator) {
+  const costUnknown = !acc.hasProviderCounts || acc.costUnknown;
+  return {
+    tokens: acc.tokens,
+    tokensEstimated: acc.tokensEstimated,
+    ...(acc.hasProviderCounts ? { promptTokens: acc.promptTokens, completionTokens: acc.completionTokens } : {}),
+    ...(acc.hasCached ? { cachedPromptTokens: acc.cachedPromptTokens } : {}),
+    ...(costUnknown ? { costUnknown: true } : { costUsd: Math.round(acc.costUsd * 1e6) / 1e6, costUnknown: false }),
   };
 }
 

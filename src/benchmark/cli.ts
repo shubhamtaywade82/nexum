@@ -14,8 +14,8 @@ import { buildHarnessCases } from "./cases-harness.js";
 import { buildExecutionCases } from "./cases-execution.js";
 import { buildGoldenCodingCases } from "./cases-golden-coding.js";
 import { BenchmarkCase } from "./types.js";
-import { scoreByModel, scoreByCategory } from "./score.js";
-import { formatReport, formatCategoryReport } from "./report.js";
+import { scoreByModel, scoreByCategory, scoreMatrix } from "./score.js";
+import { formatReport, formatCategoryReport, formatMatrixReport } from "./report.js";
 
 /**
  * CLI entry for `nexum benchmark`. Exported so bin/cli.js can dispatch to the
@@ -180,8 +180,13 @@ export async function runBenchmarkCli(argv: string[]): Promise<number> {
   const failures = results.filter((r) => !r.pass);
 
   console.log(formatReport(scoreByModel(results)));
+  const categoryScores = scoreByCategory(results);
   console.log("\nBy category:\n");
-  console.log(formatCategoryReport(scoreByCategory(results)));
+  console.log(formatCategoryReport(categoryScores));
+  if (models.length > 1 || categoryScores.length > 1) {
+    console.log("\nMatrix (model x driver x category):\n");
+    console.log(formatMatrixReport(scoreMatrix(results)));
+  }
 
   if (failures.length) {
     console.log("\nFailures:");

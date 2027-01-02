@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "featureId": "FEAT-001",
+  "answers": [
+    {
+      "questionId": "users",
+      "value": "Nexum maintainers and harness evolution runners comparing local and cloud models with npm run benchmark.",
+      "source": "assumption",
+      "answeredAt": "2027-01-01T06:08:38.695Z"
+    },
+    {
+      "questionId": "done",
+      "value": "BenchmarkResult, CaseRunOutcome, ModelScore, scoreMatrix, formatReport, formatMatrixReport, and benchmark CLI report turns, token/cache breakdowns, estimated costUsd (null/n/a when unknown), and matrix breakdowns, with npx jest tests/benchmark/ passing.",
+      "source": "assumption",
+      "answeredAt": "2027-01-01T06:08:38.695Z"
+    },
+    {
+      "questionId": "rollback",
+      "value": "revert-deploy",
+      "source": "assumption",
+      "answeredAt": "2027-01-01T06:08:38.695Z"
+    },
+    {
+      "questionId": "data-sensitivity",
+      "value": "internal",
+      "source": "user",
+      "answeredAt": "2027-01-01T06:21:59.432Z"
+    },
+    {
+      "questionId": "auth-change",
+      "value": "no",
+      "source": "user",
+      "answeredAt": "2027-01-01T06:21:59.433Z"
+    },
+    {
+      "questionId": "production-impact",
+      "value": "no",
+      "source": "user",
+      "answeredAt": "2027-01-01T06:21:59.433Z"
+    },
+    {
+      "questionId": "schema-change",
+      "value": "none",
+      "source": "user",
+      "answeredAt": "2027-01-01T06:21:59.433Z"
+    },
+    {
+      "questionId": "node-framework",
+      "value": "none",
+      "source": "user",
+      "answeredAt": "2027-01-01T06:21:59.433Z"
+    }
+  ]
+}

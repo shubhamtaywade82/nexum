@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "featureId": "FEAT-004",
+  "title": "Compaction continuity and orphan-tool hardening",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Preserve prior summaries, constraints, errors, and tool pairing during compaction",
+      "description": "Update RuleBasedSummaryProvider and HistoryReducer in src/compaction/index.ts and add repeated-compaction and orphan-tool contract tests in tests/compaction/compaction-service.test.ts.",
+      "acceptanceCriteria": ["ACC-001", "ACC-002", "ACC-003", "ACC-004"],
+      "dependencies": [],
+      "likelyFiles": ["src/compaction/index.ts", "tests/compaction/compaction-service.test.ts"],
+      "estimatedScope": "s",
+      "risk": "low",
+      "verification": {
+        "command": [
+          "node",
+          "--experimental-vm-modules",
+          "node_modules/jest/bin/jest.js",
+          "tests/compaction/compaction-service.test.ts"
+        ],
+        "expectedStatus": "passed"
+      }
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [["TASK-001"]]
+}

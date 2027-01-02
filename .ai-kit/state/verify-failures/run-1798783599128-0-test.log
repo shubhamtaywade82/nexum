@@ -1,0 +1,391 @@
+itter.<anonymous> (src/tools/shell.ts:337:21)
+
+    console.info
+      [ShellTool] host exited 0
+
+      at EventEmitter.<anonymous> (src/tools/shell.ts:337:21)
+
+    console.info
+      [ShellTool] host exited 0
+
+      at EventEmitter.<anonymous> (src/tools/shell.ts:337:21)
+
+PASS tests/evolution/manifest-runtime-activation.test.ts
+PASS tests/context/compiler.test.ts
+PASS tests/contract/tool-gateway.contract.test.ts
+PASS tests/core/agent-runtime.test.ts
+PASS tests/critic/decision-gate.test.ts
+PASS tests/contract/task-graph.contract.test.ts
+PASS tests/platform/harness-launcher.test.ts
+PASS tests/skills/loader.test.ts
+PASS tests/models/decision-routing-hint.test.ts
+PASS tests/contract/persistence-budget-cancellation.contract.test.ts
+PASS tests/evolution/parallel-cycle.test.ts
+PASS tests/domains/ci-healer/domain.test.ts
+PASS tests/control-plane/control-plane.test.ts
+PASS tests/tools/general-tools.test.ts
+PASS tests/tools/docker-tools.test.ts
+PASS tests/cli/agent-approval.test.ts (13.058 s)
+  ● Console
+
+    console.info
+      [ShellTool] nexum-72b53862 exited 0
+
+      at ChildProcess.<anonymous> (src/tools/shell.ts:337:21)
+
+PASS tests/learning/learning.test.ts
+PASS tests/tools/sdlc-tools.test.ts
+PASS tests/models/decision/telemetry.test.ts
+PASS tests/benchmark/cases.test.ts
+PASS tests/lsp/pool.test.ts
+PASS tests/multiagent/nexum.handoff.test.ts
+PASS tests/cli/agent-resume.test.ts
+PASS tests/benchmark/agent-driver.test.ts (7.888 s)
+PASS tests/domains/rails/scanners/misc-scanners.test.ts
+PASS tests/jobs/durable-queue.test.ts
+PASS tests/profiles/profiles.test.ts
+PASS tests/runtime/task-machine.test.ts
+PASS tests/browser/manager.test.ts (48.92 s)
+PASS tests/evolution/success-pattern-analyzer.test.ts
+PASS tests/tools/filesystem-boundary.test.ts
+PASS tests/core/policy.test.ts
+PASS tests/memory/semantic-embedding.test.ts
+PASS tests/evolution/metrics-from-store.test.ts
+PASS tests/cli/model-stack-decision.test.ts
+PASS tests/ui/views/DashboardView.test.tsx (21.381 s)
+PASS tests/credentials/credential-service.test.ts
+PASS tests/marketplace/git-source.test.ts
+PASS tests/domains/ci-healer/store-and-env.test.ts
+PASS tests/models/availability.test.ts
+PASS tests/runtime/session.test.ts
+PASS tests/learning/episode-recorder.test.ts
+PASS tests/compaction/compaction-service.test.ts
+PASS tests/evolution/tasks/task-loader.test.ts
+PASS tests/architecture/policy-invariants.test.ts
+PASS tests/orchestration/verified-step-runner.test.ts
+PASS tests/cli/agent-tools-mcp-trust.test.ts
+PASS tests/evolution/mutation-executor.test.ts (68.694 s)
+PASS tests/evolution/two-stage-selector.test.ts
+PASS tests/evolution/success-analyzer.test.ts
+PASS tests/critic/critic-budget.test.ts
+PASS tests/domains/rails/scanners/routes-exec.test.ts
+[nexum host] MCP server "fixture" is unavailable: [mcp-trust] refusing to connect "/home/nemesis/.nvm/versions/node/v24.19.0/bin/node": no MCP trust policy was provided
+[nexum host] MCP server "fixture" is unavailable: [mcp-trust] server "fixture" requires approval (trust: ask). Approve it once — e.g. via the UI or the approval store — to connect; the approval is pinned to the server's current fingerprint.
+[nexum host] MCP server "broken" is unavailable: Error: spawn /tmp/mcp-hub-kM1bnx/no-such-binary ENOENT
+PASS tests/mcp/mcp-hub.test.ts (14.686 s)
+PASS tests/evolution/evolution-worker.test.ts
+  ● Console
+
+    console.log
+      [EvolutionWorker] No operationalizable target from current evidence — idling (tick 1).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:138:21)
+
+    console.log
+      [EvolutionWorker] No operationalizable target from current evidence — idling (tick 2).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:138:21)
+
+    console.log
+      [EvolutionWorker] No operationalizable target from current evidence — idling (tick 3).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:138:21)
+
+    console.log
+      [EvolutionWorker] 3 idle tick(s) without an operationalizable target — evidence budget exhausted, stopping.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:117:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 0 cycle(s) (0 ok, 0 failed), 3 idle tick(s) — max-idle-ticks.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+    console.log
+      [EvolutionWorker] Target confidence 40% below policy threshold 50% — gathering more evidence instead of mutating.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:146:21)
+
+    console.log
+      [EvolutionWorker] Target confidence 40% below policy threshold 50% — gathering more evidence instead of mutating.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:146:21)
+
+    console.log
+      [EvolutionWorker] 2 idle tick(s) without an operationalizable target — evidence budget exhausted, stopping.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:117:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 0 cycle(s) (0 ok, 0 failed), 2 idle tick(s) — max-idle-ticks.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 80%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.log
+      [EvolutionWorker] Cycle 1 completed: candidate H1 eligible
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:178:21)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 80%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.log
+      [EvolutionWorker] Cycle 2 completed: candidate H1 eligible
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:178:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 2 cycle(s) (2 ok, 0 failed), 0 idle tick(s) — max-cycles.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.error
+      [EvolutionWorker] Cycle 1 failed: stage verify: gate failed
+
+      180 |         summary.cyclesFailed++;
+      181 |         consecutiveFailures++;
+    > 182 |         this.logger.error(`[EvolutionWorker] Cycle ${summary.cyclesStarted} failed: ${result.detail}`);
+          |                     ^
+      183 |         if (consecutiveFailures >= this.maxConsecutiveFailures) {
+      184 |           summary.stoppedReason = "consecutive-failures";
+      185 |           this.logger.error(
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:182:21)
+      at Object.<anonymous> (tests/evolution/evolution-worker.test.ts:82:21)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.error
+      [EvolutionWorker] Cycle 2 failed: stage verify: gate failed
+
+      180 |         summary.cyclesFailed++;
+      181 |         consecutiveFailures++;
+    > 182 |         this.logger.error(`[EvolutionWorker] Cycle ${summary.cyclesStarted} failed: ${result.detail}`);
+          |                     ^
+      183 |         if (consecutiveFailures >= this.maxConsecutiveFailures) {
+      184 |           summary.stoppedReason = "consecutive-failures";
+      185 |           this.logger.error(
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:182:21)
+      at Object.<anonymous> (tests/evolution/evolution-worker.test.ts:82:21)
+
+    console.error
+      [EvolutionWorker] 2 consecutive cycle failures — stopping to protect the improvement budget.
+
+      183 |         if (consecutiveFailures >= this.maxConsecutiveFailures) {
+      184 |           summary.stoppedReason = "consecutive-failures";
+    > 185 |           this.logger.error(
+          |                       ^
+      186 |             `[EvolutionWorker] ${consecutiveFailures} consecutive cycle failures — stopping to protect the improvement budget.`,
+      187 |           );
+      188 |           break;
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:185:23)
+      at Object.<anonymous> (tests/evolution/evolution-worker.test.ts:82:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 2 cycle(s) (0 ok, 2 failed), 0 idle tick(s) — consecutive-failures.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.error
+      [EvolutionWorker] Cycle 1 failed: fail 1
+
+      180 |         summary.cyclesFailed++;
+      181 |         consecutiveFailures++;
+    > 182 |         this.logger.error(`[EvolutionWorker] Cycle ${summary.cyclesStarted} failed: ${result.detail}`);
+          |                     ^
+      183 |         if (consecutiveFailures >= this.maxConsecutiveFailures) {
+      184 |           summary.stoppedReason = "consecutive-failures";
+      185 |           this.logger.error(
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:182:21)
+      at Object.<anonymous> (tests/evolution/evolution-worker.test.ts:103:21)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.log
+      [EvolutionWorker] Cycle 2 completed: ok 1
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:178:21)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.error
+      [EvolutionWorker] Cycle 3 failed: fail 2
+
+      180 |         summary.cyclesFailed++;
+      181 |         consecutiveFailures++;
+    > 182 |         this.logger.error(`[EvolutionWorker] Cycle ${summary.cyclesStarted} failed: ${result.detail}`);
+          |                     ^
+      183 |         if (consecutiveFailures >= this.maxConsecutiveFailures) {
+      184 |           summary.stoppedReason = "consecutive-failures";
+      185 |           this.logger.error(
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:182:21)
+      at Object.<anonymous> (tests/evolution/evolution-worker.test.ts:103:21)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.log
+      [EvolutionWorker] Cycle 4 completed: ok 2
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:178:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 4 cycle(s) (2 ok, 2 failed), 0 idle tick(s) — max-cycles.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.log
+      [EvolutionWorker] Cycle skipped: no operationalizable target
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:170:21)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.log
+      [EvolutionWorker] Cycle 1 completed: ok
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:178:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 1 cycle(s) (1 ok, 0 failed), 1 idle tick(s) — max-cycles.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+    console.error
+      [EvolutionWorker] observation failed: lessons.db is locked
+
+      127 |         observation = await this.observe();
+      128 |       } catch (err) {
+    > 129 |         this.logger.error(`[EvolutionWorker] observation failed: ${err instanceof Error ? err.message : String(err)}`);
+          |                     ^
+      130 |         summary.idleTicks++;
+      131 |         await this.sleep(this.idleIntervalMs);
+      132 |         continue;
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:129:21)
+      at Object.<anonymous> (tests/evolution/evolution-worker.test.ts:137:21)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.log
+      [EvolutionWorker] Cycle 1 completed: ok
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:178:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 1 cycle(s) (1 ok, 0 failed), 1 idle tick(s) — max-cycles.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.log
+      [EvolutionWorker] Cycle 1 completed: ok
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:178:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 1 cycle(s) (1 ok, 0 failed), 0 idle tick(s) — stopped.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+    console.log
+      [EvolutionWorker] Running mutation cycle (capability: tool_utilization, confidence 90%).
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:154:19)
+
+    console.error
+      [EvolutionWorker] Cycle 1 failed: cycle threw: worktree exploded
+
+      180 |         summary.cyclesFailed++;
+      181 |         consecutiveFailures++;
+    > 182 |         this.logger.error(`[EvolutionWorker] Cycle ${summary.cyclesStarted} failed: ${result.detail}`);
+          |                     ^
+      183 |         if (consecutiveFailures >= this.maxConsecutiveFailures) {
+      184 |           summary.stoppedReason = "consecutive-failures";
+      185 |           this.logger.error(
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:182:21)
+      at Object.<anonymous> (tests/evolution/evolution-worker.test.ts:166:21)
+
+    console.error
+      [EvolutionWorker] 1 consecutive cycle failures — stopping to protect the improvement budget.
+
+      183 |         if (consecutiveFailures >= this.maxConsecutiveFailures) {
+      184 |           summary.stoppedReason = "consecutive-failures";
+    > 185 |           this.logger.error(
+          |                       ^
+      186 |             `[EvolutionWorker] ${consecutiveFailures} consecutive cycle failures — stopping to protect the improvement budget.`,
+      187 |           );
+      188 |           break;
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:185:23)
+      at Object.<anonymous> (tests/evolution/evolution-worker.test.ts:166:21)
+
+    console.log
+      [EvolutionWorker] Loop finished: 1 cycle(s) (0 ok, 1 failed), 0 idle tick(s) — consecutive-failures.
+
+      at EvolutionWorker.run (src/evolution/evolution-worker.ts:199:17)
+
+PASS tests/evolution/reporting/report-generator.test.ts
+PASS tests/multiagent/agents.worktree.test.ts (19.125 s)
+PASS tests/package-surface.test.ts (27.733 s)
+PASS tests/evolution/engine.test.ts
+PASS tests/models/decision/types.test.ts
+PASS tests/tools/edit-safety.test.ts
+PASS tests/docs/ingest.test.ts
+PASS tests/benchmark/cases-agentic.test.ts (5.116 s)
+PASS tests/host/request-guard.test.ts (5.591 s)
+PASS tests/host/run-lifecycle-redis-outage.test.ts (12.416 s)
+PASS tests/core/budget-guard.test.ts
+PASS tests/subagents/session.test.ts
+PASS tests/evolution/protected-evaluation.test.ts
+PASS tests/web-service/duckduckgo-search.test.ts
+PASS tests/domains/ci-healer/github-cli.test.ts (15.024 s)
+[termination not confirmed]

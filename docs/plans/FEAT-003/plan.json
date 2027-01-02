@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "featureId": "FEAT-003",
+  "title": "Ledger cache/cost aggregation and mission execution report",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Add cache/cost aggregates to usage ledger and per-mission execution report",
+      "description": "Extend UsageAggregate with cache hit rate and costPerRecordUsd, extend MissionPilotRecord with deterministic event counts and formatMissionReport, and wire --report onto nexum mission status.",
+      "acceptanceCriteria": ["ACC-001", "ACC-002", "ACC-003", "ACC-004"],
+      "dependencies": [],
+      "likelyFiles": [
+        "src/models/observability/usage-ledger.ts",
+        "src/orchestration/mission/pilot-report.ts",
+        "src/cli/mission-cli.ts",
+        "tests/models/usage-ledger.test.ts",
+        "tests/multiagent/pilot-report.test.ts"
+      ],
+      "estimatedScope": "s",
+      "risk": "low",
+      "verification": {
+        "command": [
+          "node",
+          "--experimental-vm-modules",
+          "node_modules/jest/bin/jest.js",
+          "tests/models/usage-ledger.test.ts",
+          "tests/multiagent/pilot-report.test.ts"
+        ],
+        "expectedStatus": "passed"
+      }
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [["TASK-001"]]
+}

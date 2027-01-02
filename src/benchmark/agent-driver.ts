@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { OllamaToolSchema } from "../models/adapters/provider.js";
 import type { LegacyToolMetadata } from "../tools/gateway/tool-catalog.js";
 import { Tool } from "../tools/tool.js";
+import { estimateCallCostUsd, loadPriceTable } from "../models/profiles/cloud-price-catalog.js";
 import { countToolErrors, type AgenticCaseDriver, type BenchmarkTarget, type CaseRunOutcome } from "./runner.js";
 import type { AgenticBenchmarkCase, AgenticToolCall, AgenticTrajectory } from "./types.js";
 
@@ -28,7 +29,7 @@ export interface BenchmarkAgentEvents {
   onModelUsed: (
     tier: string,
     model: string,
-    usage?: { promptTokens: number; completionTokens: number; latencyMs: number },
+    usage?: { promptTokens: number; completionTokens: number; cachedPromptTokens?: number; latencyMs: number },
   ) => void;
   onBackgroundModelUsage: (info: {
     purpose: "summary";
@@ -100,6 +101,11 @@ export function createAgentDriver(createAgent: BenchmarkAgentFactory): AgenticCa
     const modelsUsed = new Set<string>();
     let modelCalls = 0;
     let tokens = 0;
+    let promptTokens = 0;
+    let completionTokens = 0;
+    let cachedPromptTokens = 0;
+    let hasCached = false;
+    let hasProviderCounts = false;
     let usageMissing = false;
     // The standalone loop caps model turns. The agent's loop cap is its own, so
     // the case's budget is enforced on tool calls: past it, a call returns an
@@ -110,13 +116,29 @@ export function createAgentDriver(createAgent: BenchmarkAgentFactory): AgenticCa
       onModelUsed: (_tier, model, usage) => {
         modelCalls += 1;
         modelsUsed.add(model);
-        if (usage) tokens += usage.promptTokens + usage.completionTokens;
-        else usageMissing = true;
+        if (!usage) {
+          usageMissing = true;
+          return;
+        }
+        hasProviderCounts = true;
+        promptTokens += usage.promptTokens;
+        completionTokens += usage.completionTokens;
+        if (usage.cachedPromptTokens !== undefined) {
+          hasCached = true;
+          cachedPromptTokens += usage.cachedPromptTokens;
+        }
+        tokens += usage.promptTokens + usage.completionTokens;
       },
-      onBackgroundModelUsage: ({ model, promptTokens, completionTokens }) => {
+      onBackgroundModelUsage: ({ model, promptTokens: bgPrompt, completionTokens: bgCompletion }) => {
         modelsUsed.add(model);
-        if (promptTokens === null || completionTokens === null) usageMissing = true;
-        else tokens += promptTokens + completionTokens;
+        if (bgPrompt === null || bgCompletion === null) {
+          usageMissing = true;
+          return;
+        }
+        hasProviderCounts = true;
+        promptTokens += bgPrompt;
+        completionTokens += bgCompletion;
+        tokens += bgPrompt + bgCompletion;
       },
     };
 
@@ -148,6 +170,10 @@ export function createAgentDriver(createAgent: BenchmarkAgentFactory): AgenticCa
       };
       const { pass, reason } = testCase.validate(trajectory);
       const elapsedSec = (Date.now() - start) / 1000;
+      const costUsd =
+        hasProviderCounts && !usageMissing
+          ? estimateCallCostUsd(loadPriceTable(), target.model, promptTokens, completionTokens)
+          : undefined;
       return {
         pass,
         reason,
@@ -155,6 +181,10 @@ export function createAgentDriver(createAgent: BenchmarkAgentFactory): AgenticCa
         tokens,
         // A model call without reported usage makes the total a lower bound.
         tokensEstimated: usageMissing,
+        turns: modelCalls,
+        ...(hasProviderCounts ? { promptTokens, completionTokens } : {}),
+        ...(hasCached ? { cachedPromptTokens } : {}),
+        ...(costUsd !== undefined ? { costUsd, costUnknown: false } : { costUnknown: true }),
         modelsUsed: [...modelsUsed].sort(),
         toolCalls: toolCallsMade.length,
         toolErrors: countToolErrors(toolCallsMade),

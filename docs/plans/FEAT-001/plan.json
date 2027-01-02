@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "featureId": "FEAT-001",
+  "title": "Benchmark efficiency, cost, and matrix metrics",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Extend benchmark scoring and reporting with efficiency, cost, and matrix metrics",
+      "description": "Add optional turns, token/cache breakdowns, and cost fields to BenchmarkResult and CaseRunOutcome; extend scoreByModel with per-success metrics and add scoreMatrix/formatMatrixReport; update formatReport and CLI output.",
+      "acceptanceCriteria": ["ACC-001", "ACC-002", "ACC-003", "ACC-004", "ACC-005", "ACC-006"],
+      "dependencies": [],
+      "likelyFiles": [
+        "src/benchmark/types.ts",
+        "src/benchmark/runner.ts",
+        "src/benchmark/agent-driver.ts",
+        "src/benchmark/score.ts",
+        "src/benchmark/report.ts",
+        "src/benchmark/cli.ts",
+        "tests/benchmark/score-report.test.ts",
+        "tests/benchmark/runner.test.ts",
+        "tests/benchmark/agent-driver.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "low",
+      "verification": {
+        "command": [
+          "node",
+          "--experimental-vm-modules",
+          "node_modules/jest/bin/jest.js",
+          "tests/benchmark/score-report.test.ts",
+          "tests/benchmark/runner.test.ts",
+          "tests/benchmark/agent-driver.test.ts"
+        ],
+        "expectedStatus": "passed"
+      }
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [["TASK-001"]]
+}

@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"run-1798783599128-verify","occurredAt":"2027-01-01T06:06:39.137Z","runId":"run-1798783599128","taskType":"verify","outcome":"failed","stacks":["react-typescript","node-typescript"],"affectedFiles":[],"ruleViolations":[],"verification":{"passed":1,"failed":3,"skipped":0},"durationMs":246929}

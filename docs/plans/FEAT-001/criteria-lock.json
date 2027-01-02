@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "featureId": "FEAT-001",
+  "lockedAt": "2027-01-01T06:22:10.899Z",
+  "lockedBy": {
+    "kind": "agent",
+    "host": "gemini"
+  },
+  "entries": [
+    {
+      "taskId": "TASK-001",
+      "criteria": ["ACC-001", "ACC-002", "ACC-003", "ACC-004", "ACC-005", "ACC-006"],
+      "criteriaHash": "4bf7050db2786b177e938e332c56c38ecb7ec4fb3c38031e5f0d3c9b493c1df5"
+    }
+  ],
+  "lockHash": "cc3129efdd18c3ac0c9aa0b5aa85f3115da0b04f45e416c501e38f59573ea557"
+}

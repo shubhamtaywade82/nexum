@@ -121,7 +121,7 @@
     "vscode-languageserver-protocol": "^3.18.2",
     "vscode-languageserver-types": "^3.18.0",
     "vscode-uri": "^3.1.0",
-    "ws": "^8.21.1",
+    "ws": "^8.23.4",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
@@ -208,6 +208,7 @@
     "*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml}": "prettier --write"
   },
   "overrides": {
-    "undici": "^7.29.0"
+    "undici": "^7.29.0",
+    "vite": "^6.4.6"
   }
 }

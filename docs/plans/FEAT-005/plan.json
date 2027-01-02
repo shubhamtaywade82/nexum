@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "featureId": "FEAT-005",
+  "title": "Plugin runtime capability revocation in sandbox",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Add post-setup capability revocation to Tier 1 and Tier 2 plugin sandboxes",
+      "description": "Add revoke(operation, pattern) and revokeAll() to PluginSandboxHandle and IsolatedPluginSandbox, checking revocation on every guarded/bridged call with audit and onViolation reporting.",
+      "acceptanceCriteria": ["ACC-001", "ACC-002", "ACC-003", "ACC-004"],
+      "dependencies": [],
+      "likelyFiles": [
+        "src/platform/plugins/sandbox.ts",
+        "tests/platform/plugin-sandbox.test.ts",
+        "tests/platform/plugin-sandbox-isolated.test.ts"
+      ],
+      "estimatedScope": "s",
+      "risk": "low",
+      "verification": {
+        "command": [
+          "node",
+          "--experimental-vm-modules",
+          "node_modules/jest/bin/jest.js",
+          "tests/platform/plugin-sandbox.test.ts",
+          "tests/platform/plugin-sandbox-isolated.test.ts"
+        ],
+        "expectedStatus": "passed"
+      }
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [["TASK-001"]]
+}

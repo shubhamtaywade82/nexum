@@ -351,4 +351,70 @@ describe("runBenchmark — progress events and timeouts", () => {
     expect(results[0].error).toMatch(/timed out/);
     expect(results[1].pass).toBe(true); // second case ran to completion, unaffected
   });
+
+  it("populates turns, token/cache breakdowns, and cost using the price catalog", async () => {
+    const provider = new Provider({ tier: "cloud", model: "gemma4" });
+    jest.spyOn(provider, "chat").mockResolvedValue(
+      response("ok", {
+        prompt_eval_count: 1000,
+        prompt_eval_cached_count: 250,
+        eval_count: 500,
+      } as Partial<ChatResponse>),
+    );
+
+    const results = await runBenchmark([{ model: "gemma4", tier: "cloud", provider }], [passingCase]);
+
+    expect(results[0].turns).toBe(1);
+    expect(results[0].promptTokens).toBe(1000);
+    expect(results[0].cachedPromptTokens).toBe(250);
+    expect(results[0].completionTokens).toBe(500);
+    expect(results[0].costUnknown).toBe(false);
+    // gemma4 rate: $0.14/M input + $0.40/M output -> 0.00014 + 0.0002 = 0.00034
+    expect(results[0].costUsd).toBeCloseTo(0.00034, 6);
+  });
+
+  it("marks costUnknown true and leaves costUsd undefined when price or counters are missing", async () => {
+    const provider = new Provider({ tier: "local", model: "unknown-local:1b" });
+    jest
+      .spyOn(provider, "chat")
+      .mockResolvedValue(response("ok", { prompt_eval_count: 100, eval_count: 50 } as Partial<ChatResponse>));
+
+    const results = await runBenchmark([{ model: "unknown-local:1b", tier: "local", provider }], [passingCase]);
+
+    expect(results[0].turns).toBe(1);
+    expect(results[0].promptTokens).toBe(100);
+    expect(results[0].completionTokens).toBe(50);
+    expect(results[0].costUnknown).toBe(true);
+    expect(results[0].costUsd).toBeUndefined();
+  });
+
+  it("accumulates turns and token counts across standalone agentic turns", async () => {
+    const provider = new Provider({ tier: "cloud", model: "gemma4" });
+    let call = 0;
+    jest.spyOn(provider, "chat").mockImplementation(async () => {
+      call += 1;
+      const counters = { prompt_eval_count: 200, eval_count: 50, prompt_eval_cached_count: 40 };
+      if (call === 1) return { ...toolCallResponse("step_one", {}), ...counters } as ChatResponse;
+      return response("done", counters as Partial<ChatResponse>);
+    });
+    const agenticCase: AgenticBenchmarkCase = {
+      id: "agentic-usage",
+      kind: "agentic",
+      description: "usage accumulation",
+      messages: [{ role: "user", content: "go" }],
+      tools: [],
+      maxTurns: 4,
+      resolveTool: async () => ({ ok: true }),
+      validate: () => ({ pass: true }),
+    };
+
+    const results = await runBenchmark([{ model: "gemma4", tier: "cloud", provider }], [agenticCase]);
+
+    expect(results[0].turns).toBe(2);
+    expect(results[0].promptTokens).toBe(400);
+    expect(results[0].completionTokens).toBe(100);
+    expect(results[0].cachedPromptTokens).toBe(80);
+    expect(results[0].costUnknown).toBe(false);
+    expect(results[0].costUsd).toBeGreaterThan(0);
+  });
 });

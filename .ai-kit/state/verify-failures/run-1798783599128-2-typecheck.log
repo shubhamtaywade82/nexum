@@ -1,0 +1,7 @@
+src/domains/agentic-sdlc-kit/work-route.ts(3,66): error TS2307: Cannot find module '@agentic-sdlc-kit/contracts' or its corresponding type declarations.
+src/governance/kit-completion-gate.ts(16,71): error TS2307: Cannot find module '@agentic-sdlc-kit/contracts' or its corresponding type declarations.
+src/orchestration/kit-orchestration-port.ts(16,40): error TS2307: Cannot find module '@agentic-sdlc-kit/contracts' or its corresponding type declarations.
+src/orchestration/kit-orchestration-port.ts(20,73): error TS2307: Cannot find module '@agentic-sdlc-kit/contracts' or its corresponding type declarations.
+src/orchestration/kit-orchestration-port.ts(54,20): error TS7006: Parameter 'task' implicitly has an 'any' type.
+src/orchestration/kit-orchestration-port.ts(64,18): error TS7006: Parameter 'checkpointRef' implicitly has an 'any' type.
+src/orchestration/mission/kit-route-gate.ts(3,39): error TS2307: Cannot find module '@agentic-sdlc-kit/contracts' or its corresponding type declarations.

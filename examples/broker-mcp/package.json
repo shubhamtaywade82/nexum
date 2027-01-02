@@ -13,5 +13,8 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "contractful-ts": "0.4.2",
     "zod": "4.6.7"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.1"
   }
 }

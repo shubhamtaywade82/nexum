@@ -82,6 +82,18 @@ export interface BenchmarkResult {
   toolCalls?: number;
   /** Executed tool calls whose result carried an `error`. Same absence rule as `toolCalls`. */
   toolErrors?: number;
+  /** Model calls executed for this case (1 for single-turn). */
+  turns?: number;
+  /** Prompt tokens reported by the provider across turns (excludes cache hits). */
+  promptTokens?: number;
+  /** Completion tokens reported by the provider across turns. */
+  completionTokens?: number;
+  /** Prompt tokens served from KV prompt cache across turns, when reported. */
+  cachedPromptTokens?: number;
+  /** Estimated USD cost from the cloud price catalog; undefined when unknown. */
+  costUsd?: number;
+  /** True when token counts or price entry were missing (unknown != $0). */
+  costUnknown?: boolean;
   /** Which repeat of the case this run is. Present only when the run repeats each case. */
   sample?: number;
   error?: string;
@@ -94,6 +106,24 @@ export interface ModelScore {
   passRate: number;
   avgLatencyMs: number;
   avgTokensPerSec: number | null;
+  avgTurnsPerSuccess: number | null;
+  avgToolCallsPerSuccess: number | null;
+  avgTokensPerSuccess: number | null;
+  totalCostUsd: number | null;
+  costPerSuccessUsd: number | null;
+  cacheHitRate: number | null;
+}
+
+export interface MatrixCell {
+  model: string;
+  tier: Tier;
+  driver: "model" | "agent";
+  category: string;
+  cases: number;
+  passRate: number;
+  avgTurnsPerSuccess: number | null;
+  avgToolCallsPerSuccess: number | null;
+  costPerSuccessUsd: number | null;
 }
 
 export interface CategoryScore {

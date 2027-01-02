@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "featureId": "FEAT-002",
+  "title": "Empirical model profiles from benchmark results",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Add measured profile provenance, price hydration, loader, and CLI export",
+      "description": "Extend ModelProfile with provenance and applyMeasuredScores, attach cloud price catalog costs in syncFromLegacy, add loadMeasuredProfiles/mergeMeasuredProfiles, and support --save-profiles in benchmark CLI.",
+      "acceptanceCriteria": ["ACC-001", "ACC-002", "ACC-003", "ACC-004"],
+      "dependencies": [],
+      "likelyFiles": [
+        "src/models/profiles/model-profile.ts",
+        "src/models/profiles/model-capability-registry.ts",
+        "src/benchmark/cli.ts",
+        "tests/core/models-and-events.test.ts"
+      ],
+      "estimatedScope": "s",
+      "risk": "low",
+      "verification": {
+        "command": [
+          "node",
+          "--experimental-vm-modules",
+          "node_modules/jest/bin/jest.js",
+          "tests/core/models-and-events.test.ts",
+          "tests/models/context-budget.test.ts"
+        ],
+        "expectedStatus": "passed"
+      }
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [["TASK-001"]]
+}

@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "savedAt": "2027-01-01T06:26:02.426Z",
+  "stateDigest": "c35fe597d0c4e846becc563bd9d30ed0198fc7be9475d71c4a72fa23ba8c51f0",
+  "state": {
+    "schemaVersion": 2,
+    "featureId": "FEAT-001",
+    "createdAt": "2027-01-01T06:22:10.921Z",
+    "updatedAt": "2027-01-01T06:26:02.423Z",
+    "tasks": {
+      "TASK-001": {
+        "taskId": "TASK-001",
+        "phase": "completed",
+        "records": [
+          {
+            "phase": "red",
+            "status": "failed",
+            "timestamp": "2027-01-01T06:23:28.770Z",
+            "result": "FAIL",
+            "headSha": "6ed511c332409e53b450b77ff4d678aa7a271e80",
+            "diffFingerprint": "sha256:972e76a5454566437da9de99020c0dd92cc85b7a7ddf31c9b663065742d9715a",
+            "outputReference": ".ai-kit/state/feature-runs/FEAT-001.json#record=0",
+            "evidence": "exit=1 classification=assertion — ots: 0 total Time: 9.576 s Ran all test suites matching tests/benchmark/score-report.test.ts|tests/benchmark/runner.test.ts|tests/benchmark/agent-driver.test.ts. Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?",
+            "verification": {
+              "taskId": "TASK-001",
+              "command": [
+                "node",
+                "--experimental-vm-modules",
+                "node_modules/jest/bin/jest.js",
+                "tests/benchmark/score-report.test.ts",
+                "tests/benchmark/runner.test.ts",
+                "tests/benchmark/agent-driver.test.ts"
+              ],
+              "classification": "assertion",
+              "reason": "targeted test executed and failed at an assertion"
+            },
+            "recordHash": "6f73d0fe2e5e00e453459b99ef3a3ed709aada15a4505f279368e756eb3cea19"
+          },
+          {
+            "phase": "green",
+            "status": "failed",
+            "timestamp": "2027-01-01T06:24:04.359Z",
+            "result": "FAIL",
+            "headSha": "6ed511c332409e53b450b77ff4d678aa7a271e80",
+            "diffFingerprint": "sha256:0b22a0262e39d929a0d93d466b6159ad40227129c707f0fb58192179893b422d",
+            "outputReference": ".ai-kit/state/feature-runs/FEAT-001.json#record=1",
+            "evidence": "exit=1 classification=assertion — me: 3.033 s, estimated 8 s Ran all test suites matching tests/benchmark/score-report.test.ts|tests/benchmark/runner.test.ts|tests/benchmark/agent-driver.test.ts. Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?",
+            "verification": {
+              "taskId": "TASK-001",
+              "command": [
+                "node",
+                "--experimental-vm-modules",
+                "node_modules/jest/bin/jest.js",
+                "tests/benchmark/score-report.test.ts",
+                "tests/benchmark/runner.test.ts",
+                "tests/benchmark/agent-driver.test.ts"
+              ],
+              "classification": "assertion",
+              "reason": "targeted test executed and failed at an assertion"
+            },
+            "recordHash": "f737421362c7142ce98cf1997a47f7cdb26010095fc91518498517cd4bcf682d"
+          },
+          {
+            "phase": "green",
+            "status": "passed",
+            "timestamp": "2027-01-01T06:24:30.299Z",
+            "result": "PASS",
+            "headSha": "6ed511c332409e53b450b77ff4d678aa7a271e80",
+            "diffFingerprint": "sha256:a4b086851aad3d61af5abfff58a5896615400bca47a81b0c1b02778e29ac0985",
+            "outputReference": ".ai-kit/state/feature-runs/FEAT-001.json#record=2",
+            "evidence": "exit=0 classification=none — ots: 0 total Time: 2.669 s Ran all test suites matching tests/benchmark/score-report.test.ts|tests/benchmark/runner.test.ts|tests/benchmark/agent-driver.test.ts. Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?",
+            "verification": {
+              "taskId": "TASK-001",
+              "command": [
+                "node",
+                "--experimental-vm-modules",
+                "node_modules/jest/bin/jest.js",
+                "tests/benchmark/score-report.test.ts",
+                "tests/benchmark/runner.test.ts",
+                "tests/benchmark/agent-driver.test.ts"
+              ],
+              "classification": null,
+              "reason": "command exited 0"
+            },
+            "recordHash": "16acd69407413b804c5025e74c58c5d31c69beb23737ddf93cc0b73601be994d"
+          },
+          {
+            "phase": "refactor",
+            "status": "passed",
+            "timestamp": "2027-01-01T06:26:02.416Z",
+            "result": "PASS",
+            "headSha": "6ed511c332409e53b450b77ff4d678aa7a271e80",
+            "diffFingerprint": "sha256:dc3737b045cf6914ceb5d14a17053a1f61b5da0d248ec03cf4dbe09b82e7db92",
+            "outputReference": ".ai-kit/state/feature-runs/FEAT-001.json#record=3",
+            "evidence": "exit=0 classification=none — ots: 0 total Time: 6.903 s Ran all test suites matching tests/benchmark/score-report.test.ts|tests/benchmark/runner.test.ts|tests/benchmark/agent-driver.test.ts. Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?",
+            "verification": {
+              "taskId": "TASK-001",
+              "command": [
+                "node",
+                "--experimental-vm-modules",
+                "node_modules/jest/bin/jest.js",
+                "tests/benchmark/score-report.test.ts",
+                "tests/benchmark/runner.test.ts",
+                "tests/benchmark/agent-driver.test.ts"
+              ],
+              "classification": null,
+              "reason": "command exited 0"
+            },
+            "recordHash": "b5405d8be58235c5b8c64d95e9c339084470b4293c3e00a89abe358e3b6a41d5"
+          }
+        ]
+      }
+    }
+  },
+  "featureId": "FEAT-001"
+}

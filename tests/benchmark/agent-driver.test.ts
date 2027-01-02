@@ -137,6 +137,10 @@ describe("agent-driven benchmark", () => {
     // Each scripted reply reports 40 prompt + 10 completion tokens.
     expect(outcome.tokens).toBe(50 * chatCalls());
     expect(outcome.tokens).toBeGreaterThan(0);
+    // Foreground agent turns (2) exclude the background summary call counted in total tokens.
+    expect(outcome.turns).toBe(2);
+    expect(outcome.promptTokens).toBe(40 * chatCalls());
+    expect(outcome.completionTokens).toBe(10 * chatCalls());
   });
 
   it("cuts a runaway loop off at the case's budget and records the cut-off", async () => {
