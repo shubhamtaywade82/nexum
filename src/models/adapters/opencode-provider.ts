@@ -314,7 +314,12 @@ export class OpenCodeGoProvider {
         .session({ id: this.sessionId })
         .chatCompletions(this.buildRequest(messages, opts, model), opts.signal);
       const msg = res.choices?.[0]?.message as
-        | { content?: string | null; tool_calls?: WireToolCall[]; reasoning_content?: string | null; reasoning_details?: unknown }
+        | {
+            content?: string | null;
+            tool_calls?: WireToolCall[];
+            reasoning_content?: string | null;
+            reasoning_details?: unknown;
+          }
         | undefined;
       const thinking = extractReasoning(msg as Record<string, unknown> | undefined);
       const tool_calls = toChatToolCalls(msg?.tool_calls);
