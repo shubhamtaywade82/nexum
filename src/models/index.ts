@@ -17,6 +17,12 @@ export {
   type Tier,
 } from "./adapters/provider.js";
 export {
+  OpenCodeGoProvider,
+  type OpenCodeGoProviderOptions,
+  type OpenCodeRoutingMode,
+  type DiscoveredOpenCodeModel,
+} from "./adapters/opencode-provider.js";
+export {
   RateLimitError,
   ProviderError,
   TimeoutError,

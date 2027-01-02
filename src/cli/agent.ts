@@ -1707,11 +1707,17 @@ export class Agent {
 
   /** Publishes a local GGUF file as an Ollama model (blob upload + /api/create). */
   importGguf(model: string, path: string) {
+    if (!("importGguf" in this.stack.provider)) {
+      return Promise.reject(new Error("importGguf requires the local Ollama provider"));
+    }
     return this.stack.provider.importGguf(model, path);
   }
 
   /** Downloads a model from the Ollama registry; `onEvent` receives every progress frame. */
   pullModel(model: string, onEvent: (event: PullProgressEvent) => void) {
+    if (!("pullModel" in this.stack.provider)) {
+      return Promise.reject(new Error("pullModel requires the local Ollama provider"));
+    }
     return this.stack.provider.pullModel(model, onEvent);
   }
 

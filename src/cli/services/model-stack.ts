@@ -14,6 +14,7 @@
 
 import { CliConfig, saveWorkspaceConfig } from "../config.js";
 import { Provider, ChatMessage, ChatOptions, ChatResponse } from "../../models/adapters/provider.js";
+import { OpenCodeGoProvider } from "../../models/adapters/opencode-provider.js";
 import { ModelCatalog, Capability, inferCapabilities } from "../../models/catalog.js";
 import { Router } from "../../models/router/router.js";
 import { ModelAvailabilityChecker } from "../../models/router/availability.js";
@@ -96,7 +97,7 @@ class LocalSystemOneEnvironment implements SystemOneEnvironment {
 }
 
 export class ModelStack {
-  readonly provider: Provider;
+  readonly provider: Provider | OpenCodeGoProvider;
   readonly catalog: ModelCatalog;
   readonly router: Router;
   readonly modelProfiles = new ModelCapabilityRegistry();
@@ -148,26 +149,38 @@ export class ModelStack {
     // acquire timeout is tightened from the KeyManager's 30s default so a
     // fully-saturated pool degrades to the plain endpoint pool (and SDK
     // failover) instead of stalling an interactive turn for half a minute.
+    const isOpenCode = cfg.activeProvider === "opencode";
+    // Skip Ollama-specific key probes when routing through OpenCode Go so OpenCode
+    // credentials are never sent to ollama.com.
     this.availabilityChecker =
-      cfg.enableAvailabilityCheck && cfg.apiKeys?.length
+      !isOpenCode && cfg.enableAvailabilityCheck && cfg.apiKeys?.length
         ? new ModelAvailabilityChecker(cfg.apiKeys, { ttlMs: cfg.availabilityCheckTtlMs })
         : undefined;
     this.keyManager =
       this.availabilityChecker && cfg.apiKeys?.length
         ? new KeyManager(cfg.apiKeys, this.availabilityChecker, { acquireTimeoutMs: 5_000 })
         : undefined;
-    const keySelector = cfg.apiKeys && cfg.apiKeys.length > 1 ? this.keyManager : undefined;
+    const keySelector = !isOpenCode && cfg.apiKeys && cfg.apiKeys.length > 1 ? this.keyManager : undefined;
 
-    this.provider = new Provider({
-      tier: cfg.tier,
-      model: cfg.model,
-      host: cfg.host,
-      apiKey: cfg.apiKey,
-      apiKeys: cfg.apiKeys,
-      accountLabels: cfg.accountLabels,
-      keySelector,
-      ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
-    });
+    const openCodeProvider = isOpenCode
+      ? new OpenCodeGoProvider({
+          ...(cfg.opencode ?? { apiKeys: [] }),
+          ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
+        })
+      : undefined;
+
+    this.provider =
+      openCodeProvider ??
+      new Provider({
+        tier: cfg.tier,
+        model: cfg.model,
+        host: cfg.host,
+        apiKey: cfg.apiKey,
+        apiKeys: cfg.apiKeys,
+        accountLabels: cfg.accountLabels,
+        keySelector,
+        ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
+      });
 
     // Separate provider pool for capability-routed delegation, kept
     // independent of the primary provider so the conversation's model/tier
@@ -179,19 +192,21 @@ export class ModelStack {
       apiKeys: cfg.apiKeys,
       ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
     });
-    const cloudProvider = cfg.apiKey
-      ? new Provider({
-          tier: "cloud",
-          model: cfg.model,
-          host: cfg.tier === "cloud" ? cfg.host : undefined,
-          apiKey: cfg.apiKey,
-          apiKeys: cfg.apiKeys,
-          keySelector,
-          ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
-        })
-      : undefined;
+    const cloudProvider: Provider | OpenCodeGoProvider | undefined =
+      openCodeProvider ??
+      (cfg.apiKey
+        ? new Provider({
+            tier: "cloud",
+            model: cfg.model,
+            host: cfg.tier === "cloud" ? cfg.host : undefined,
+            apiKey: cfg.apiKey,
+            apiKeys: cfg.apiKeys,
+            keySelector,
+            ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
+          })
+        : undefined);
 
-    this.catalog = new ModelCatalog(localProvider, cloudProvider, cfg.quickModel, cfg.tier);
+    this.catalog = new ModelCatalog(isOpenCode ? undefined : localProvider, cloudProvider, cfg.quickModel, cfg.tier);
     this.router = new Router({
       local: localProvider,
       cloud: cloudProvider,
@@ -201,19 +216,21 @@ export class ModelStack {
 
     this.heuristicRouter = cfg.enableHeuristicGate ? new HeuristicRouter() : undefined;
 
-    const quickLocalProvider = cfg.quickModel
-      ? new Provider({
-          tier: cfg.tier === "cloud" ? "cloud" : "local",
-          model: cfg.quickModel,
-          host: cfg.host,
-          apiKey: cfg.apiKey,
-          apiKeys: cfg.apiKeys,
-          keySelector,
-          ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
-        })
-      : cfg.tier === "cloud" && cloudProvider
-        ? cloudProvider
-        : localProvider;
+    const quickLocalProvider: Provider | OpenCodeGoProvider = openCodeProvider
+      ? openCodeProvider
+      : cfg.quickModel
+        ? new Provider({
+            tier: cfg.tier === "cloud" ? "cloud" : "local",
+            model: cfg.quickModel,
+            host: cfg.host,
+            apiKey: cfg.apiKey,
+            apiKeys: cfg.apiKeys,
+            keySelector,
+            ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
+          })
+        : cfg.tier === "cloud" && cloudProvider
+          ? cloudProvider
+          : localProvider;
     this.dispatcher = new InferenceDispatcher({
       lanes: {
         primary: this.provider,
@@ -244,7 +261,7 @@ export class ModelStack {
 
     // The quick model runs on the cloud in cloud tier, so these helpers dispatch through the quick lane too.
     const reviewerPort =
-      cfg.reviewerModel && cfg.tier === "cloud"
+      !isOpenCode && cfg.reviewerModel && cfg.tier === "cloud"
         ? this.dispatcher.port({ lane: "cloud", purpose: "verifier", model: cfg.reviewerModel })
         : this.quickPort("verifier");
     this.localWorker = cfg.enableLocalWorker ? new LocalWorker(this.quickPort("local-worker")) : undefined;

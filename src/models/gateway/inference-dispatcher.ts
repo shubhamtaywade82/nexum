@@ -24,6 +24,7 @@ import {
   type ChatResponse,
   type Provider,
 } from "../adapters/provider.js";
+import type { OpenCodeGoProvider } from "../adapters/opencode-provider.js";
 import type { ModelCapabilityRegistry } from "../profiles/model-capability-registry.js";
 import { budgetUsageOf, readUsage } from "../usage-reading.js";
 import { ModelUsageLedger } from "../observability/usage-ledger.js";
@@ -47,7 +48,7 @@ export interface ChatPort {
 }
 
 export interface InferenceDispatcherOptions {
-  lanes: Record<string, Provider | undefined>;
+  lanes: Record<string, Provider | OpenCodeGoProvider | undefined>;
   budget?: BudgetTracker;
   registry?: ModelCapabilityRegistry;
   /** Override the process-wide gates (tests). Leave unset in production so every dispatcher shares one cap. */
@@ -102,7 +103,7 @@ export function withRunAttribution<T>(attr: RunAttributionTarget, fn: () => Prom
 export class InferenceDispatcher {
   readonly localGate: ConcurrencyGate;
   readonly cloudGate: ConcurrencyGate;
-  private readonly lanes: Record<string, Provider | undefined>;
+  private readonly lanes: Record<string, Provider | OpenCodeGoProvider | undefined>;
   private readonly budget?: BudgetTracker;
   private readonly registry?: ModelCapabilityRegistry;
   private readonly ledger?: ModelUsageLedger;
@@ -175,7 +176,7 @@ export class InferenceDispatcher {
         return provider.chat(messages, callOpts);
       });
       response.routedTier = tier;
-      response.routedModel = model;
+      response.routedModel = response.routedModel ?? model;
       // Ledger BEFORE the budget consumption: recordModelCall can throw
       // (post-hoc ceiling), and the over-budget call's real token counts must
       // land in the ledger, not be lost as an unknown-tokens failure line.

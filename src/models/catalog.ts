@@ -1,4 +1,5 @@
 import { Provider, Tier } from "./adapters/provider.js";
+import type { OpenCodeGoProvider } from "./adapters/opencode-provider.js";
 import { loadModelPreferences } from "./catalog-data.js";
 import type { ModelAvailabilityChecker } from "./router/availability.js";
 
@@ -122,7 +123,7 @@ export class ModelCatalog {
 
   constructor(
     private readonly local?: Provider,
-    private readonly cloud?: Provider,
+    private readonly cloud?: Provider | OpenCodeGoProvider,
     // Preferred name (substring match, case-insensitive) for the "quick" capability,
     // e.g. "minicpm5" — wins over any other locally-installed quick-tagged model,
     // so a specific always-resident model is always tried before any other local

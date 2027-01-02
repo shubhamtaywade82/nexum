@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, basename, isAbsolute, relative, resolve } from "node:path";
+import { DEFAULT_OPENCODE_GO_BASE_URL } from "@nemesis-oss/ollama-sdk";
+import type { OpenCodeRoutingMode } from "../models/adapters/opencode-provider.js";
 import { envIs, readEnv, readEnvFlag } from "../platform/environment.js";
 import { THEME_ORDER, ThemeName } from "../runtime/types.js";
 import { findWorkspaceRoot, globalStateDir, workspaceStateDir } from "../platform/paths.js";
@@ -18,10 +20,26 @@ export interface LspCliConfig {
   prewarm?: string[];
 }
 
+export interface OpenCodeConfig {
+  apiKeys: string[];
+  baseUrl: string;
+  freeCatalogUrl: string;
+  defaultModel: string;
+  routingMode: OpenCodeRoutingMode;
+  useFreeModels: boolean;
+  models: string[];
+  userAgent: string;
+  cooldownMs: number;
+}
+
 export interface CliConfig {
   model: string;
   workspaceRoot: string;
   tier: "local" | "cloud";
+  /** Active LLM backend selected via AGENT_PROVIDER (default: "ollama"). */
+  activeProvider?: "ollama" | "opencode";
+  /** OpenCode Go configuration (populated from OPENCODE_* env vars). */
+  opencode?: OpenCodeConfig;
   host?: string;
   apiKey?: string;
   timeoutMs?: number;
@@ -518,7 +536,10 @@ export function loadConfig(opts: LoadConfigOptions = {}): CliConfig {
   const maxCostRaw = Number(readEnv("NEXUM_MAX_COST_USD") || String(file.maxCostUsd ?? ""));
   const maxCostUsd = Number.isFinite(maxCostRaw) && maxCostRaw > 0 ? maxCostRaw : undefined;
 
-  const tier: CliConfig["tier"] = (readEnv("TIER") || file.tier) === "cloud" ? "cloud" : "local";
+  const activeProvider = parseActiveProvider(process.env.AGENT_PROVIDER);
+  const opencode = loadOpenCodeConfig();
+  const tier: CliConfig["tier"] =
+    activeProvider === "opencode" ? "cloud" : (readEnv("TIER") || file.tier) === "cloud" ? "cloud" : "local";
 
   // Quick model: env var wins, then config file. When absent, localWorker and
   // verifier use the configured local primary model rather than staying disabled.
@@ -531,9 +552,11 @@ export function loadConfig(opts: LoadConfigOptions = {}): CliConfig {
   const theme = (THEME_ORDER as readonly string[]).includes(rawTheme) ? (rawTheme as ThemeName) : undefined;
 
   return {
-    model: readEnv("MODEL") || file.model || "qwen3.5:4b",
+    model: activeProvider === "opencode" ? opencode.defaultModel : readEnv("MODEL") || file.model || "qwen3.5:4b",
     workspaceRoot,
     tier,
+    activeProvider,
+    opencode,
     theme,
     // OLLAMA_HOST is the local-Ollama convention, so it only applies to the
     // local tier. It used to be returned regardless, which meant a user with
@@ -607,4 +630,37 @@ export function loadConfig(opts: LoadConfigOptions = {}): CliConfig {
 function resolveWriteScope(raw: string | undefined, workspaceRoot: string): string | undefined {
   if (!raw) return undefined;
   return isAbsolute(raw) ? raw : resolve(workspaceRoot, raw);
+}
+
+function parseActiveProvider(raw: string | undefined): "ollama" | "opencode" {
+  return raw?.trim().toLowerCase() === "opencode" ? "opencode" : "ollama";
+}
+
+function parseOpenCodeRouting(raw: string | undefined): OpenCodeRoutingMode {
+  const mode = raw?.trim().toLowerCase();
+  if (mode === "auto-free" || mode === "paid" || mode === "auto" || mode === "free-first") return mode;
+  return "free-first";
+}
+
+function loadOpenCodeConfig(): OpenCodeConfig {
+  const apiKeys = [process.env.OPENCODE_API_KEY, process.env.OPENCODE_API_KEY_2]
+    .map((k) => k?.trim())
+    .filter((k): k is string => Boolean(k));
+  const useFreeRaw = process.env.OPENCODE_USE_FREE_MODELS?.trim().toLowerCase();
+  const cooldownRaw = Number(process.env.OPENCODE_COOLDOWN_MS);
+  const models = (process.env.OPENCODE_MODELS ?? "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+  return {
+    apiKeys: [...new Set(apiKeys)],
+    baseUrl: process.env.OPENCODE_BASE_URL?.trim() || DEFAULT_OPENCODE_GO_BASE_URL,
+    freeCatalogUrl: process.env.OPENCODE_FREE_CATALOG_URL?.trim() || "https://opencode.ai/inference/v1/models",
+    defaultModel: process.env.OPENCODE_MODEL?.trim() || "auto",
+    routingMode: parseOpenCodeRouting(process.env.OPENCODE_ROUTING),
+    useFreeModels: useFreeRaw !== "false" && useFreeRaw !== "0",
+    models,
+    userAgent: process.env.OPENCODE_USER_AGENT?.trim() || "nexum/1.0.0",
+    cooldownMs: Number.isFinite(cooldownRaw) && cooldownRaw >= 1000 ? cooldownRaw : 60_000,
+  };
 }

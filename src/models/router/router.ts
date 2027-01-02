@@ -9,10 +9,11 @@ import {
   OutcomeUnknownError,
 } from "../adapters/provider.js";
 import { Capability, ModelCatalog } from "../catalog.js";
+import type { OpenCodeGoProvider } from "../adapters/opencode-provider.js";
 
 export interface RouterOptions {
   local: Provider;
-  cloud?: Provider;
+  cloud?: Provider | OpenCodeGoProvider;
   catalog: ModelCatalog;
   logger?: Pick<Console, "warn">;
 }
@@ -31,7 +32,7 @@ function asOutcomeUnknown(e: unknown, tier: "local" | "cloud"): OutcomeUnknownEr
 
 export class Router {
   private readonly local: Provider;
-  private readonly cloud?: Provider;
+  private readonly cloud?: Provider | OpenCodeGoProvider;
   private readonly catalog: ModelCatalog;
   private readonly logger: Pick<Console, "warn">;
 
